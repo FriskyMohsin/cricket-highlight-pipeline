@@ -1,0 +1,62 @@
+# Default configuration for the Cricket Highlight Pipeline.
+# Override any value with a CHP_ environment variable or a CLI flag.
+# See README.md ("Configuration") for the full reference.
+
+output_dir: ./output
+input_video: null
+config: null
+
+audio:
+  window_s: 0.5
+  threshold_k: 1.5
+  percentile: null
+  merge_gap_s: 2.0
+  min_peak_s: 0.5
+
+scoreboard:
+  enabled: false
+  roi: [0.02, 0.02, 0.45, 0.15]
+  sample_every_s: 1.0
+  ocr_lang: eng
+  tesseract_cmd: tesseract
+
+selection:
+  target_min_s: 120
+  target_max_s: 180
+  max_clips: 12
+  pre_pad_s: 3.0
+  post_pad_s: 4.0
+  merge_gap_s: 5.0
+  weight_audio: 1.0
+  weight_event: 1.5
+
+reframe:
+  aspect: "16:9"
+  focus_x: 0.5
+
+transforms:
+  color_grade: false
+  zoompan: false
+  loudnorm: true
+  tempo: false
+  tempo_factor: 1.0
+
+captions:
+  mode: "off"        # off | whisper | srt
+  srt: null
+  whisper_model: tiny
+  margin_v: 40
+
+render:
+  presets: ["standard"]
+  width: 1280
+  height: 720
+  fps: 30
+  bitrate: 4000k
+  audio_bitrate: 192k
+  fade_s: 0.5
+  xfade_s: 0.0
+
+logging:
+  level: INFO
+  verbose: false

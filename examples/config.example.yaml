@@ -1,0 +1,60 @@
+# Example configuration — vertical Shorts/Reels cut with captions.
+# Copy to your own config file and run:
+#   cricket-highlights run --input match.mp4 --config examples/config.example.yaml
+#
+# Everything here is optional: any key you omit falls back to the
+# built-in defaults (see configs/default.yaml).
+
+output_dir: ./output
+# input_video: ./media/match.mp4
+
+audio:
+  window_s: 0.5
+  threshold_k: 1.2          # lower = more (noisier) peaks
+  merge_gap_s: 2.5
+  min_peak_s: 0.5
+
+scoreboard:
+  enabled: true             # needs: pip install -e ".[cv]"
+  roi: [0.02, 0.02, 0.45, 0.15]
+  sample_every_s: 1.0
+  ocr_lang: eng
+
+selection:
+  target_min_s: 60
+  target_max_s: 90          # short-form cut
+  max_clips: 10
+  pre_pad_s: 4.0            # a little more build-up before the moment
+  post_pad_s: 5.0
+  merge_gap_s: 5.0
+  weight_audio: 1.0
+  weight_event: 2.0         # trust scoreboard events more than audio
+
+reframe:
+  aspect: "9:16"            # vertical for Shorts / Reels / TikTok
+  focus_x: 0.5              # 0.0 = left, 1.0 = right
+
+transforms:
+  color_grade: true
+  zoompan: false
+  loudnorm: true
+  tempo: false
+
+captions:
+  mode: whisper             # needs: pip install -e ".[whisper]"
+  whisper_model: tiny
+  margin_v: 60
+
+render:
+  presets: ["vertical"]
+  width: 720
+  height: 1280
+  fps: 30
+  bitrate: 3500k
+  audio_bitrate: 160k
+  fade_s: 0.5
+  xfade_s: 0.0
+
+logging:
+  level: INFO
+  verbose: false

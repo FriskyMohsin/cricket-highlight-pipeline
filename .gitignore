@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+env/
+*.egg
+
+# Environment / secrets
+.env
+.env.local
+
+# Media & outputs (never commit raw footage or renders)
+media/
+raw/
+output/
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.wav
+*.mp3
+*.flac
+*.srt
+timeline.json
+events.json
+metadata.json
+clips/
+
+# Keep example configs (un-ignore them explicitly)
+!configs/default.yaml
+!examples/config.example.yaml
+!examples/*.yaml
+!examples/*.json
+
+# Test / cache
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

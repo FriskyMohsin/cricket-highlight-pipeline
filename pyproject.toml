@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cricket-highlight-pipeline"
+version = "0.1.0"
+description = "Automated cricket highlight compilation & clipping pipeline: ingest match footage, detect key moments, and render 2-3 minute highlight reels."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Syed Mohsin Ali" },
+]
+keywords = ["cricket", "highlights", "video", "ffmpeg", "clipping", "sports"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Video",
+]
+dependencies = [
+    "numpy>=1.26,<3",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+cv = [
+    "opencv-python-headless>=4.8",
+    "pytesseract>=0.3.10",
+]
+whisper = [
+    "faster-whisper>=1.0",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+cricket-highlights = "cricket_highlight_pipeline.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/FriskyMohsin/cricket-highlight-pipeline"
+Repository = "https://github.com/FriskyMohsin/cricket-highlight-pipeline"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
