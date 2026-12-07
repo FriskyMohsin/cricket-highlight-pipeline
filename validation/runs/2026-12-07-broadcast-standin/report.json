@@ -1,0 +1,135 @@
+{
+  "source": "match.mp4",
+  "video_duration_s": 120.064,
+  "config": "/home/hatch/workspace/cricket-highlight-pipeline/examples/config.real_sample.yaml",
+  "base_summary": {
+    "version": 1,
+    "source": "match.mp4",
+    "video_duration_s": 120.064,
+    "audio": {
+      "window_s": 0.5,
+      "threshold": 0.641,
+      "threshold_mode": "mean+std",
+      "n_windows": 241,
+      "raw_peaks": 3,
+      "merged_events": 3,
+      "kept_events": 3,
+      "filtered_short": 0
+    },
+    "scoreboard": {
+      "enabled": false,
+      "available": false,
+      "reason": "disabled",
+      "events": 0
+    },
+    "selection": {
+      "events_total": 3,
+      "merged_clips": 3,
+      "selected_clips": 3,
+      "total_duration_s": 51.0,
+      "target_min_s": 120,
+      "target_max_s": 180,
+      "target_met": false,
+      "merge_ratio": 1.0,
+      "heavy_merging": false
+    },
+    "notes": [
+      "Too few events to reach target_min_s: reel is 69s short \u2014 lower audio.threshold_k, widen selection.pre_pad_s / post_pad_s, enable scoreboard detection, or lower selection.target_min_s."
+    ]
+  },
+  "scoreboard": {},
+  "sweep": [
+    {
+      "threshold_k": 1.0,
+      "window_s": 0.5,
+      "raw_peaks": 3,
+      "merged_events": 3,
+      "kept_events": 3,
+      "events_total": 3,
+      "selected_clips": 3,
+      "total_duration_s": 51.0,
+      "target_met": false
+    },
+    {
+      "threshold_k": 1.2,
+      "window_s": 0.5,
+      "raw_peaks": 3,
+      "merged_events": 3,
+      "kept_events": 3,
+      "events_total": 3,
+      "selected_clips": 3,
+      "total_duration_s": 51.0,
+      "target_met": false
+    },
+    {
+      "threshold_k": 1.5,
+      "window_s": 0.5,
+      "raw_peaks": 3,
+      "merged_events": 3,
+      "kept_events": 3,
+      "events_total": 3,
+      "selected_clips": 3,
+      "total_duration_s": 51.0,
+      "target_met": false
+    },
+    {
+      "threshold_k": 1.8,
+      "window_s": 0.5,
+      "raw_peaks": 3,
+      "merged_events": 3,
+      "kept_events": 3,
+      "events_total": 3,
+      "selected_clips": 3,
+      "total_duration_s": 50.5,
+      "target_met": false
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/tmp/chp-bench/audit/edit-16x9/highlights_16x9.mp4",
+      "width": 1280,
+      "height": 720,
+      "duration_s": 51.173,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "has_audio": true,
+      "loudness": {
+        "input_i": -15.97,
+        "input_tp": -5.09,
+        "input_lra": 17.6,
+        "input_thresh": -28.0,
+        "output_i": -24.91,
+        "output_tp": -13.17,
+        "output_lra": 10.5,
+        "output_thresh": -35.57,
+        "normalization_type": "dynamic",
+        "target_offset": 0.91
+      }
+    },
+    {
+      "path": "/tmp/chp-bench/audit/edit-9x16/highlights_9x16.mp4",
+      "width": 720,
+      "height": 1280,
+      "duration_s": 51.173,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "has_audio": true,
+      "loudness": {
+        "input_i": -15.97,
+        "input_tp": -5.09,
+        "input_lra": 17.6,
+        "input_thresh": -28.0,
+        "output_i": -24.91,
+        "output_tp": -13.17,
+        "output_lra": 10.5,
+        "output_thresh": -35.57,
+        "normalization_type": "dynamic",
+        "target_offset": 0.91
+      }
+    }
+  ],
+  "notes": [
+    "Stand-in note: see report header \u2014 only claim 'real footage' when the source video is an actual match recording.",
+    "Frame grabs in frames/<output>/ at 25% and 75% for a visual 9:16 framing check (scoreboard bug / action in frame)."
+  ]
+}

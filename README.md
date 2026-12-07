@@ -206,7 +206,13 @@ Key settings (see `configs/default.yaml` for all of them):
 
 Synthetic tests prove the code paths; real stadium audio is what
 proves the tuning. Run the stages separately on a real recording,
-read the summary, tweak, repeat.
+read the summary, tweak, repeat. For the whole pass in one command
+(incl. threshold sweep, both aspect renders and a loudness audit),
+use the harness — `python scripts/audit_footage.py --video
+media/match.mp4 --out-dir validation/runs/<date>-match --sweep
+--scoreboard` — and see `validation/README.md` for the runbook.
+The first controlled run (broadcast-style stand-in, 2026-12-07)
+lives in `validation/runs/2026-12-07-broadcast-standin/`.
 
 ### Step-by-step run & audit procedure
 
@@ -309,16 +315,35 @@ python -c "from faster_whisper import WhisperModel; print('faster-whisper ok')"
   an empty SRT that would fail at burn-in; an empty user-provided
   SRT is rejected up front. On slow CPUs keep `whisper_model: tiny`
   — larger models are much slower for the same short commentary.
-* **Fallbacks (checked 2026-12-07 in this environment):**
-  `opencv-python`, `pytesseract`, `faster-whisper` and the `tesseract`
-  binary are **not installed** — so `scoreboard.enabled: true` logs a
-  warning and falls back to audio-only without crashing, and
-  `captions.mode: whisper` raises a clear error telling you to install
-  the extras.
+  Measured on 4 CPUs (cached `base` model): 20 s of Roman Urdu
+  voiceover transcribed in ~4.5 s (~4.4x realtime), language `ur`
+  detected at prob 1.0 — but the output is **Urdu script, not
+  Roman Urdu**, so Roman-Urdu captions need a transliteration step
+  the pipeline does not do yet. NOTE: `.[whisper]` pins
+  `av>=11,<14` — without it pip resolves av 19+ and every
+  transcription crashes (`TypeError: ... 'metadata_errors'`).
+* **Fallbacks (checked live 2026-12-07 in this environment):**
+  `opencv-python-headless` 5.1.0, `pytesseract` and
+  `faster-whisper` 1.2.1 are installed; the **`tesseract` binary is
+  still missing** (apt lists empty, `apt-get update` stalls — see
+  `validation/README.md`). With `scoreboard.enabled: true` the
+  detector warns once (`missing: tesseract binary on PATH`) and
+  falls back to audio-only without crashing (exit 0, same 3 audio
+  events). The ROI crop itself was verified visually on real
+  frames — clean white-on-black scoreboard text, exactly what
+  Tesseract wants — and `parse_score_text` reads the drawn
+  `256/4 (32.1 ov)` / `262/4 (33.4 ov)` strings live.
 
 **Vertical (9:16) framing:** `reframe.focus_x` (0.0 left → 1.0 right,
 0.5 centre) places the crop window; the pitch is usually central, so
-0.5 is right most of the time. `selection.pre_pad_s` / `post_pad_s`
+0.5 is right most of the time. **But a scoreboard bug anchored at the
+left edge of the 16:9 frame is cropped out of the vertical output at
+`focus_x=0.5`** — in the first controlled run only the tail `ov)` of
+the bug survived the crop, while the 16:9 output showed the full bug.
+If the bug must stay visible in vertical, move `focus_x` toward it
+(e.g. `0.2` for a left bug) and accept losing the opposite side of
+the action. Scoreboard *detection* is unaffected — OCR runs on the
+source frame, not the crop. `selection.pre_pad_s` / `post_pad_s`
 also frame the action — the lead-in keeps the bowler's run-up and the
 tail-out keeps the crowd reaction inside the vertical cut.
 `transforms.zoompan` stays **off by default**: it is extremely slow
