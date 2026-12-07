@@ -132,7 +132,11 @@ def _edit_from_timeline(
     timeline: dict, video: Path, cfg: AppConfig, out_dir: Path
 ) -> list[Path]:
     """Extract clips for a timeline (and burn captions if enabled)."""
-    aspect = "9:16" if cfg.render.presets == ["vertical"] else "16:9"
+    # Reframing follows the documented config key (reframe.aspect), not
+    # the render presets: a vertical preset rendered from 16:9 clips is
+    # centre-cropped by the compiler, while reframe.aspect=9:16 extracts
+    # true vertical clips. Both are valid; the config decides.
+    aspect = cfg.reframe.aspect
     transforms = TransformOptions(
         color_grade=cfg.transforms.color_grade,
         zoompan=cfg.transforms.zoompan,

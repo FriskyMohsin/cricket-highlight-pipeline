@@ -25,6 +25,23 @@ PRESETS = {
 }
 
 
+def _bitrate_to_kbps(bitrate: str) -> int | None:
+    """Parse an ffmpeg bitrate like ``"4000k"`` or ``"4M"`` to kbps.
+
+    Returns None when the value cannot be parsed (callers then skip
+    the derived ``-maxrate``/``-bufsize`` flags instead of crashing).
+    """
+    text = str(bitrate).strip().lower()
+    try:
+        if text.endswith("k"):
+            return int(float(text[:-1]))
+        if text.endswith("m"):
+            return int(float(text[:-1]) * 1000)
+        return int(float(text)) // 1000
+    except ValueError:
+        return None
+
+
 def build_concat_list(clip_paths: list[Path], list_path: Path) -> Path:
     """Write a concat-demuxer list file for ffmpeg.
 
@@ -90,7 +107,7 @@ def build_compile_command(
                 f"fade=t=out:st={total_duration_s - fade_s:.2f}:d={fade_s:.2f}"
             )
     vf = ",".join(filters)
-    return [
+    cmd: list[str] = [
         ffmpeg,
         "-y",
         "-v", "error",
@@ -103,8 +120,6 @@ def build_compile_command(
         "-preset", "medium",
         "-crf", "20",
         "-b:v", bitrate,
-        "-maxrate", bitrate,
-        "-bufsize", str(int(bitrate.rstrip("k")) * 2) + "k",
         "-pix_fmt", "yuv420p",
         "-r", str(fps),
         "-c:a", "aac",
@@ -112,6 +127,12 @@ def build_compile_command(
         "-movflags", "+faststart",
         str(out_path),
     ]
+    kbps = _bitrate_to_kbps(bitrate)
+    if kbps is not None:
+        # Insert -maxrate/-bufsize just after -b:v for readability.
+        at = cmd.index("-b:v") + 2
+        cmd[at:at] = ["-maxrate", bitrate, "-bufsize", f"{kbps * 2}k"]
+    return cmd
 
 
 def compile_reel(

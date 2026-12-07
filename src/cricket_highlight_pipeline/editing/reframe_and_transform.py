@@ -63,19 +63,22 @@ def build_video_filter(
     if aspect == "9:16":
         # Crop a vertical slice of the frame, then scale to portrait.
         # crop=w=ih*9/16, x follows the focus point, clamped to the frame.
-        target_w = int(height * 9 / 16)
+        out_w = int(height * 9 / 16)
+        out_h = height
         filters.append(
             f"crop=ih*9/16:ih:x='(iw-ih*9/16)*{focus_x:.3f}':y=0"
         )
-        filters.append(f"scale={target_w}:{height}")
+        filters.append(f"scale={out_w}:{out_h}")
     else:
-        filters.append(f"scale={width}:{height}")
+        out_w, out_h = width, height
+        filters.append(f"scale={out_w}:{out_h}")
     if zoompan:
         # zoompan needs a single input frame; apply a gentle 1.0 -> 1.08
-        # zoom across the clip. Applied after scaling.
+        # zoom across the clip. Applied after scaling, at the target
+        # output size (never a hardcoded resolution).
         filters.append(
             "zoompan=z='min(zoom+0.0008,1.08)':d=1:x='iw/2-(iw/zoom/2)':"
-            "y='ih/2-(ih/zoom/2)':s=1280x720:fps=30"
+            f"y='ih/2-(ih/zoom/2)':s={out_w}x{out_h}:fps={fps}"
         )
     if color_grade:
         filters.append("eq=contrast=1.08:saturation=1.12:brightness=0.01")
@@ -203,7 +206,9 @@ def extract_clips_from_timeline(
     """Extract every clip in a timeline into ``clips_dir``.
 
     Args:
-        timeline: Timeline dict as produced by the ranker.
+        timeline: Timeline dict as produced by the ranker. Clips may be
+            manually edited (changed ``start``/``end``) or removed by
+            deleting their entries; the edited values are used as-is.
         video_path: Source video.
         clips_dir: Output directory for ``<clip_id>.mp4`` files.
         aspect / width / height / focus_x / fps: Reframing settings.
@@ -211,16 +216,38 @@ def extract_clips_from_timeline(
 
     Returns:
         List of extracted clip paths, in timeline order.
+
+    Raises:
+        MediaError: If a clip entry is missing ``id``/``start``/``end``
+            or has an invalid time range.
     """
     target = ensure_dir(clips_dir)
     extracted: list[Path] = []
     for clip in timeline.get("clips", []):
-        out = target / f"{clip['id']}.mp4"
+        clip_id = clip.get("id")
+        if not clip_id:
+            raise MediaError(
+                f"Timeline clip is missing an 'id': {clip!r}"
+            )
+        try:
+            start = float(clip["start"])
+            end = float(clip["end"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise MediaError(
+                f"Timeline clip {clip_id!r} needs numeric 'start'/'end': "
+                f"{clip!r}"
+            ) from exc
+        if end <= start:
+            raise MediaError(
+                f"Timeline clip {clip_id!r} has an invalid range: "
+                f"start={start}, end={end}"
+            )
+        out = target / f"{clip_id}.mp4"
         extracted.append(
             extract_clip(
                 video_path,
-                float(clip["start"]),
-                float(clip["end"]),
+                start,
+                end,
                 out,
                 aspect=aspect,
                 width=width,

@@ -263,3 +263,184 @@ def test_set_flag_parses(tmp_path) -> None:
         'render.presets=["vertical"]',
     ]
     assert args.input == "match.mp4"
+
+
+# ------------------------------------------- edit / render / run flows
+
+
+def _write_wav(path, *, duration_s: float = 60.0, burst: tuple | None = (25.0, 35.0)) -> None:
+    """Write a mono 16 kHz WAV: quiet tone, with an optional loud burst."""
+    import wave
+
+    import numpy as np
+
+    sr = 16000
+    n = int(duration_s * sr)
+    t = np.arange(n) / sr
+    samples = 0.05 * np.sin(2 * np.pi * 440 * t)
+    if burst is not None:
+        lo, hi = int(burst[0] * sr), int(burst[1] * sr)
+        samples[lo:hi] = 0.9 * np.sin(2 * np.pi * 880 * t[lo:hi])
+    pcm = (samples * 32767).astype(np.int16)
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sr)
+        wav.writeframes(pcm.tobytes())
+
+
+def _fake_ffmpeg_for_run(cmd, **kwargs):
+    """Fake ffmpeg/ffprobe for end-to-end flows: ffprobe returns canned
+    JSON, audio extraction writes a real WAV with a burst, everything
+    else 'renders' fake bytes to its output file."""
+    if "-print_format" in cmd:
+        return subprocess.CompletedProcess(
+            args=cmd, returncode=0, stdout=json.dumps(FFPROBE_JSON), stderr=""
+        )
+    out = cmd[-1]
+    if str(out).endswith(".wav"):
+        _write_wav(out)
+    else:
+        open(out, "wb").write(b"fake-video-bytes")
+    return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+
+def _patch_ffmpeg_stack(monkeypatch):
+    """Point every module's ffmpeg/ffprobe calls at the fake."""
+    fake_bin = ("/usr/bin/ffmpeg", "/usr/bin/ffprobe")
+    for target in (
+        "cricket_highlight_pipeline.cli.check_ffmpeg",
+        "cricket_highlight_pipeline.ingestion.check_ffmpeg",
+        "cricket_highlight_pipeline.editing.reframe_and_transform.check_ffmpeg",
+        "cricket_highlight_pipeline.rendering.compiler.check_ffmpeg",
+    ):
+        monkeypatch.setattr(target, lambda: fake_bin)
+    for target in (
+        "cricket_highlight_pipeline.ingestion.run_command",
+        "cricket_highlight_pipeline.editing.reframe_and_transform.run_command",
+        "cricket_highlight_pipeline.rendering.compiler.run_command",
+    ):
+        monkeypatch.setattr(target, _fake_ffmpeg_for_run)
+
+
+def test_edit_flow_mocked(tmp_path, monkeypatch) -> None:
+    """`edit` extracts clips from a timeline.json (mocked ffmpeg)."""
+    video = tmp_path / "match.mp4"
+    video.write_bytes(b"fake")
+    out = tmp_path / "out"
+    timeline = {
+        "version": 1,
+        "source": "match.mp4",
+        "target_duration_s": 17.0,
+        "total_duration_s": 17.0,
+        "clips": [
+            {"id": "clip_01", "start": 22.0, "end": 39.0,
+             "duration": 17.0, "score": 0.9, "label": "peak", "events": []}
+        ],
+    }
+    (out).mkdir(parents=True)
+    (out / "timeline.json").write_text(json.dumps(timeline), encoding="utf-8")
+    _patch_ffmpeg_stack(monkeypatch)
+    assert main(["edit", "--input", str(video), "--output-dir", str(out)]) == 0
+    assert (out / "clips" / "clip_01.mp4").exists()
+
+
+def test_edit_respects_reframe_aspect(tmp_path, monkeypatch) -> None:
+    """--set reframe.aspect=9:16 makes `edit` extract vertical clips."""
+    video = tmp_path / "match.mp4"
+    video.write_bytes(b"fake")
+    out = tmp_path / "out"
+    out.mkdir(parents=True)
+    (out / "timeline.json").write_text(
+        json.dumps({"version": 1, "source": "match.mp4", "clips": [
+            {"id": "clip_01", "start": 22.0, "end": 39.0,
+             "duration": 17.0, "score": 0.9, "label": "peak", "events": []}
+        ]}),
+        encoding="utf-8",
+    )
+    seen: dict = {}
+
+    def capturing_fake(cmd, **kwargs):
+        seen["cmd"] = cmd
+        return _fake_ffmpeg_for_run(cmd, **kwargs)
+
+    _patch_ffmpeg_stack(monkeypatch)
+    monkeypatch.setattr(
+        "cricket_highlight_pipeline.editing.reframe_and_transform.run_command",
+        capturing_fake,
+    )
+    code = main([
+        "edit", "--input", str(video), "--output-dir", str(out),
+        "--set", "reframe.aspect=9:16",
+    ])
+    assert code == 0
+    cmd = seen["cmd"]
+    vf = cmd[cmd.index("-vf") + 1]
+    assert "crop=ih*9/16:ih" in vf
+    assert "scale=720:1280" in vf
+
+
+def test_render_flow_mocked(tmp_path, monkeypatch) -> None:
+    """`render` compiles clips in <output-dir>/clips (mocked ffmpeg)."""
+    out = tmp_path / "out"
+    clips_dir = out / "clips"
+    clips_dir.mkdir(parents=True)
+    (clips_dir / "clip_01.mp4").write_bytes(b"fake")
+    (clips_dir / "clip_02.mp4").write_bytes(b"fake")
+    _patch_ffmpeg_stack(monkeypatch)
+    assert main(["render", "--output-dir", str(out)]) == 0
+    assert (out / "highlights_16x9.mp4").exists()
+
+
+def test_run_flow_mocked(tmp_path, monkeypatch) -> None:
+    """`run` goes ingest -> detect -> rank -> edit -> render (mocked)."""
+    video = tmp_path / "match.mp4"
+    video.write_bytes(b"fake")
+    out = tmp_path / "out"
+    _patch_ffmpeg_stack(monkeypatch)
+    code = main(["run", "--input", str(video), "--output-dir", str(out)])
+    assert code == 0
+    timeline = json.loads((out / "timeline.json").read_text(encoding="utf-8"))
+    assert len(timeline["clips"]) == 1
+    assert timeline["clips"][0]["start"] == 22.0
+    assert timeline["clips"][0]["end"] == 39.0
+    assert (out / "metadata.json").exists()
+    assert (out / "events.json").exists()
+    assert (out / "audio.wav").exists()
+    assert (out / "clips" / "clip_01.mp4").exists()
+    assert (out / "highlights_16x9.mp4").exists()
+    assert (out / "pipeline.log").exists()
+
+
+def test_run_no_highlights(tmp_path, monkeypatch) -> None:
+    """`run` on silent audio finishes cleanly with an empty timeline."""
+    video = tmp_path / "match.mp4"
+    video.write_bytes(b"fake")
+    out = tmp_path / "out"
+
+    def silent_fake(cmd, **kwargs):
+        if "-print_format" in cmd:
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout=json.dumps(FFPROBE_JSON), stderr=""
+            )
+        target = cmd[-1]
+        if str(target).endswith(".wav"):
+            _write_wav(target, burst=None)  # silent: no peaks
+        else:
+            open(target, "wb").write(b"fake")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+    fake_bin = ("/usr/bin/ffmpeg", "/usr/bin/ffprobe")
+    for target in (
+        "cricket_highlight_pipeline.cli.check_ffmpeg",
+        "cricket_highlight_pipeline.ingestion.check_ffmpeg",
+    ):
+        monkeypatch.setattr(target, lambda: fake_bin)
+    monkeypatch.setattr(
+        "cricket_highlight_pipeline.ingestion.run_command", silent_fake
+    )
+    assert main(["run", "--input", str(video), "--output-dir", str(out)]) == 0
+    timeline = json.loads((out / "timeline.json").read_text(encoding="utf-8"))
+    assert timeline["clips"] == []
+    assert timeline["total_duration_s"] == 0.0
+    assert not (out / "highlights_16x9.mp4").exists()

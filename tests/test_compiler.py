@@ -112,3 +112,28 @@ def test_render_presets_both(tmp_path, monkeypatch) -> None:
     assert set(rendered) == {"standard", "vertical"}
     assert rendered["standard"].name == "highlights_16x9.mp4"
     assert rendered["vertical"].name == "highlights_9x16.mp4"
+
+
+def test_render_presets_empty_clips() -> None:
+    """Rendering with no clips is a clear error, not an empty output."""
+    with pytest.raises(MediaError, match="zero clips"):
+        compiler.render_presets([], Path("/tmp/out"), presets=["standard"])
+
+
+def test_bitrate_m_suffix() -> None:
+    """A bitrate like '4M' parses to a 8000k bufsize."""
+    cmd = compiler.build_compile_command(
+        Path("/tmp/list.txt"), Path("/tmp/out.mp4"), bitrate="4M"
+    )
+    assert "-maxrate" in cmd and "4M" in cmd
+    assert cmd[cmd.index("-bufsize") + 1] == "8000k"
+
+
+def test_bitrate_unparseable_skips_rate_flags() -> None:
+    """An unparseable bitrate keeps -b:v but drops derived flags."""
+    cmd = compiler.build_compile_command(
+        Path("/tmp/list.txt"), Path("/tmp/out.mp4"), bitrate="fast"
+    )
+    assert "-b:v" in cmd and "fast" in cmd
+    assert "-maxrate" not in cmd
+    assert "-bufsize" not in cmd

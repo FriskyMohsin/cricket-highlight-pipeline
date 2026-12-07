@@ -15,6 +15,7 @@ at the bottom of the frame.
 from __future__ import annotations
 
 import logging
+import shutil
 from pathlib import Path
 
 from ..utils.media_utils import MediaError, check_ffmpeg, run_command
@@ -135,6 +136,15 @@ def prepare_captions(
         if not srt.exists():
             raise MediaError(f"Caption file not found: {srt}")
         logger.info("Using provided captions: %s", srt)
+        if out_path is not None:
+            # Copy into the output dir so <output-dir>/captions.srt
+            # always holds the captions actually used for this run.
+            destination = Path(out_path)
+            if destination.resolve() != srt.resolve():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(srt, destination)
+                logger.info("Copied captions -> %s", destination)
+                return destination
         return srt
     if mode == "whisper":
         if audio_or_video is None:
