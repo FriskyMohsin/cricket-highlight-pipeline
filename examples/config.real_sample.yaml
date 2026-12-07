@@ -1,0 +1,108 @@
+# Real-footage tuning preset for the Cricket Highlight Pipeline.
+#
+# Start from this file when you run `detect` on a real match recording
+# for the first time, then adjust ONE knob at a time and re-read
+# <output-dir>/summary.json after each `detect` run.
+#
+# Usage:
+#   cricket-highlights detect --input match.mp4 \
+#       --config examples/config.real_sample.yaml --output-dir out/sample
+#
+# Tuning loop (see README "Real-footage validation & tuning"):
+#   too few events / reel too short  -> lower audio.threshold_k (1.2 -> 1.0)
+#                                        or set audio.percentile: 90
+#   too many weak events             -> raise audio.threshold_k (1.2 -> 1.8)
+#   one long cheer split in pieces   -> raise audio.merge_gap_s
+#   everything merged into 1-2 clips -> LOWER audio.merge_gap_s /
+#                                        selection.merge_gap_s, or raise
+#                                        audio.threshold_k
+#   reel still short after tuning    -> widen pre/post pads, or lower
+#                                        selection.target_min_s
+
+output_dir: ./output
+
+audio:
+  # RMS window: 0.5s catches cheers and commentary spikes without
+  # smearing short boundaries. Longer matches with slow crowd build-up
+  # can try 1.0.
+  window_s: 0.5
+  # Peak threshold: mean + k * std of window energies. 1.2 is a touch
+  # more sensitive than the default 1.5 — real stadium audio is noisier
+  # than synthetic tests, and weak boundaries are easy to miss.
+  threshold_k: 1.2
+  # Alternative: percentile threshold (0-100). When set, it overrides
+  # the mean+std rule. 90 keeps roughly the loudest 10% of windows.
+  # percentile: 90
+  percentile: null
+  # Peaks closer than this merge into one event. Crowd noise after a
+  # boundary lasts several seconds — 3.0s keeps one cheer as one event.
+  merge_gap_s: 3.0
+  # Drop merged peaks shorter than this (crowd/umpire mic bumps).
+  min_peak_s: 0.5
+
+scoreboard:
+  # Keep false until the CV stack is installed:
+  #   pip install -e ".[cv]"   + system tesseract binary
+  # With enabled: true and no stack, detect logs a warning and falls
+  # back to audio-only — it never crashes.
+  enabled: false
+  # Relative ROI of the scoreboard (left, top, right, bottom as
+  # fractions of frame width/height). Most broadcasts put the bug
+  # bottom-left or top-left — check one frame and adjust.
+  roi: [0.02, 0.02, 0.45, 0.15]
+  sample_every_s: 1.0
+  ocr_lang: eng
+  tesseract_cmd: tesseract
+
+selection:
+  target_min_s: 120
+  target_max_s: 180
+  max_clips: 12
+  # Lead-in / tail-out around each event. 4s/6s keeps the bowler's
+  # run-up and the crowd reaction; in 9:16 the same padding keeps the
+  # action in frame while the vertical crop is applied.
+  pre_pad_s: 4.0
+  post_pad_s: 6.0
+  # Merge padded windows closer than this into one clip.
+  merge_gap_s: 5.0
+  weight_audio: 1.0
+  # Scoreboard events (wickets/boundaries) outrank plain audio peaks.
+  weight_event: 1.5
+
+reframe:
+  # "16:9" for the standard compilation, "9:16" for vertical Shorts.
+  # focus_x 0.5 = centre crop; 0.0 = left edge, 1.0 = right edge.
+  # For cricket, the pitch is usually central — 0.5 is right most
+  # of the time; move it only if the action sits off-centre.
+  aspect: "16:9"
+  focus_x: 0.5
+
+transforms:
+  color_grade: false
+  # WARNING: zoompan is extremely slow (software per-frame zoom) —
+  # on a small VM a 17s clip took 9+ minutes. Leave false unless
+  # your hardware is fast and you have tested it.
+  zoompan: false
+  loudnorm: true
+  tempo: false
+  tempo_factor: 1.0
+
+captions:
+  mode: "off"
+  srt: null
+  whisper_model: tiny
+  margin_v: 40
+
+render:
+  presets: ["standard"]
+  width: 1280
+  height: 720
+  fps: 30
+  bitrate: 4000k
+  audio_bitrate: 192k
+  fade_s: 0.5
+  xfade_s: 0.0
+
+logging:
+  level: INFO
+  verbose: false

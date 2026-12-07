@@ -16,6 +16,7 @@ Artifacts in the output directory::
       audio.wav         # ingest
       events.json       # detect
       timeline.json     # rank (written by detect/run, read by edit/render)
+      summary.json      # detect/run diagnostic summary (tuning)
       clips/            # edit
       highlights_16x9.mp4 / highlights_9x16.mp4   # render
       pipeline.log      # per-run log file
@@ -27,12 +28,17 @@ import argparse
 import json
 import logging
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import __version__
 from .config import AppConfig, ConfigError, load_config, parse_set_overrides
-from .detectors.audio_peaks import detect_peaks
-from .detectors.scoreboard_cv import detect_scoreboard_events
+from .detectors.audio_peaks import AudioDetectionStats, detect_peaks_with_stats
+from .detectors.scoreboard_cv import (
+    dependencies_available,
+    detect_scoreboard_events,
+)
+from .diagnostics import build_run_summary, write_summary
 from .editing.captions import burn_captions, prepare_captions
 from .editing.reframe_and_transform import (
     TransformOptions,
@@ -50,6 +56,17 @@ from .utils.logging_utils import setup_logging
 from .utils.media_utils import MediaError, check_ffmpeg, ensure_dir, format_duration
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class DetectionResult:
+    """Everything one detection pass produces, for the run summary."""
+
+    events: list[CandidateEvent]
+    audio_stats: AudioDetectionStats | None = None
+    scoreboard_events: int = 0
+    scoreboard_available: bool = False
+    scoreboard_reason: str = "disabled"
 
 
 # ------------------------------------------------------------------ helpers
@@ -96,12 +113,12 @@ def _write_events(events: list[dict], source: str, path: Path) -> Path:
 
 def _detect_events(
     video: Path, cfg: AppConfig, out_dir: Path
-) -> list[CandidateEvent]:
+) -> DetectionResult:
     """Run audio (+ optional scoreboard) detection and return events."""
     wav_path = out_dir / "audio.wav"
     if not wav_path.exists():
         extract_audio(video, wav_path)
-    audio_events = detect_peaks(
+    audio_events, audio_stats = detect_peaks_with_stats(
         wav_path,
         window_s=cfg.audio.window_s,
         threshold_k=cfg.audio.threshold_k,
@@ -113,19 +130,56 @@ def _detect_events(
         CandidateEvent.from_dict(e.to_dict()) for e in audio_events
     ]
 
+    sb_events = 0
+    sb_available, sb_reason = False, "disabled"
     if cfg.scoreboard.enabled:
-        sb_events = detect_scoreboard_events(
+        sb_available, sb_reason = dependencies_available()
+        detected = detect_scoreboard_events(
             video,
             roi=tuple(cfg.scoreboard.roi),
             sample_every_s=cfg.scoreboard.sample_every_s,
             ocr_lang=cfg.scoreboard.ocr_lang,
             tesseract_cmd=cfg.scoreboard.tesseract_cmd,
         )
-        events.extend(CandidateEvent.from_dict(e.to_dict()) for e in sb_events)
+        sb_events = len(detected)
+        events.extend(CandidateEvent.from_dict(e.to_dict()) for e in detected)
     else:
         logger.info("Scoreboard detection disabled (scoreboard.enabled=false)")
     events.sort(key=lambda e: e.start)
-    return events
+    return DetectionResult(
+        events=events,
+        audio_stats=audio_stats,
+        scoreboard_events=sb_events,
+        scoreboard_available=sb_available,
+        scoreboard_reason=sb_reason,
+    )
+
+
+def _write_run_summary(
+    timeline: dict,
+    *,
+    source: str,
+    cfg: AppConfig,
+    out_dir: Path,
+    video_duration_s: float | None,
+    detection: DetectionResult,
+) -> None:
+    """Build, save and print the per-run diagnostic summary."""
+    summary = build_run_summary(
+        timeline,
+        source=source,
+        video_duration_s=video_duration_s,
+        audio_stats=detection.audio_stats,
+        scoreboard_enabled=cfg.scoreboard.enabled,
+        scoreboard_available=detection.scoreboard_available,
+        scoreboard_reason=detection.scoreboard_reason,
+        scoreboard_events=detection.scoreboard_events,
+        target_min_s=cfg.selection.target_min_s,
+        target_max_s=cfg.selection.target_max_s,
+    )
+    write_summary(summary, out_dir / "summary.json")
+    print()
+    print(summary.format_text())
 
 
 def _edit_from_timeline(
@@ -205,7 +259,7 @@ def cmd_detect(args: argparse.Namespace, cfg: AppConfig) -> int:
         wav_path = Path(audio_arg)
         if not wav_path.exists():
             raise MediaError(f"Audio file not found: {wav_path}")
-        audio_events = detect_peaks(
+        audio_events, audio_stats = detect_peaks_with_stats(
             wav_path,
             window_s=cfg.audio.window_s,
             threshold_k=cfg.audio.threshold_k,
@@ -214,11 +268,17 @@ def cmd_detect(args: argparse.Namespace, cfg: AppConfig) -> int:
             min_peak_s=cfg.audio.min_peak_s,
         )
         events = [CandidateEvent.from_dict(e.to_dict()) for e in audio_events]
+        detection = DetectionResult(
+            events=events,
+            audio_stats=audio_stats,
+            scoreboard_reason="audio-only input",
+        )
         source = wav_path.name
         video = None
     else:
         video = _resolve_input(args, cfg)
-        events = _detect_events(video, cfg, out_dir)
+        detection = _detect_events(video, cfg, out_dir)
+        events = detection.events
         source = video.name
 
     _write_events([e.to_dict() for e in events], source, out_dir / "events.json")
@@ -240,6 +300,14 @@ def cmd_detect(args: argparse.Namespace, cfg: AppConfig) -> int:
         video_duration_s=video_duration,
     )
     write_timeline(timeline, out_dir / "timeline.json")
+    _write_run_summary(
+        timeline,
+        source=source,
+        cfg=cfg,
+        out_dir=out_dir,
+        video_duration_s=video_duration,
+        detection=detection,
+    )
     print(
         f"Detected {len(events)} events -> "
         f"{len(timeline['clips'])} clips, "
@@ -307,7 +375,8 @@ def cmd_run(args: argparse.Namespace, cfg: AppConfig) -> int:
     metadata, _, _ = ingest(video, out_dir)
 
     # 2. Detect
-    events = _detect_events(video, cfg, out_dir)
+    detection = _detect_events(video, cfg, out_dir)
+    events = detection.events
     _write_events([e.to_dict() for e in events], video.name, out_dir / "events.json")
 
     # 3. Rank + timeline
@@ -325,6 +394,14 @@ def cmd_run(args: argparse.Namespace, cfg: AppConfig) -> int:
         video_duration_s=metadata.duration_s,
     )
     write_timeline(timeline, out_dir / "timeline.json")
+    _write_run_summary(
+        timeline,
+        source=video.name,
+        cfg=cfg,
+        out_dir=out_dir,
+        video_duration_s=metadata.duration_s,
+        detection=detection,
+    )
     if not timeline["clips"]:
         logger.warning(
             "No clips selected — no events found. Try lowering "

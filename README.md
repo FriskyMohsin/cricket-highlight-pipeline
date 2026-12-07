@@ -193,6 +193,64 @@ Key settings (see `configs/default.yaml` for all of them):
 | `render.presets` | `["standard"]` | `standard` and/or `vertical` |
 | `render.bitrate` / `audio_bitrate` | `4000k` / `192k` | Output bitrates |
 
+## Real-footage validation & tuning
+
+Synthetic tests prove the code paths; real stadium audio is what
+proves the tuning. Run the stages separately on a real recording,
+read the summary, tweak, repeat.
+
+```bash
+# 1. Ingest + detect with the real-footage tuning preset
+cricket-highlights ingest --input media/match.mp4 --output-dir output/sample
+cricket-highlights detect --input media/match.mp4 \
+    --config examples/config.real_sample.yaml --output-dir output/sample
+
+# 2. Read the run summary (also saved as output/sample/summary.json)
+cat output/sample/summary.json
+python -m json.tool output/sample/timeline.json | head -60
+
+# 3. Optionally tweak timeline.json by hand (start/end, delete clips),
+#    then render only the later stages
+cricket-highlights edit --input media/match.mp4 --output-dir output/sample
+cricket-highlights render --output-dir output/sample
+```
+
+`summary.json` reports the numbers that decide tuning: total video
+duration, RMS windows and the effective audio threshold, raw peaks →
+merged → kept events, scoreboard availability/events, and selection
+counts (`events_total` → `merged_clips` → `selected_clips`, total
+reel duration vs the target window). Its `notes` call out the edge
+cases: no events at all, a reel too short for `target_min_s`, heavy
+merging, or a scoreboard stack that fell back to audio-only.
+
+| What you see | What to change |
+|---|---|
+| Too few events / reel too short | Lower `audio.threshold_k` (1.2 → 1.0), or set `audio.percentile: 90`; widen `selection.pre_pad_s` / `post_pad_s`; enable scoreboard detection |
+| Too many weak events | Raise `audio.threshold_k` (1.2 → 1.8) |
+| One cheer split into pieces | Raise `audio.merge_gap_s` |
+| Everything merged into 1–2 clips | Lower `audio.merge_gap_s` / `selection.merge_gap_s`, or raise `audio.threshold_k` |
+| Reel still short after tuning | Lower `selection.target_min_s` |
+
+**Optional extras (checked 2026-12-07 in this environment):**
+`opencv-python`, `pytesseract`, `faster-whisper` and the `tesseract`
+binary are **not installed** — so `scoreboard.enabled: true` logs a
+warning and falls back to audio-only without crashing, and
+`captions.mode: whisper` raises a clear error telling you to install
+the extras. Install them with `pip install -e ".[cv,whisper]"` plus a
+system `tesseract`, then re-run `detect` with
+`--set scoreboard.enabled=true`. Noisy OCR frames that do not parse
+as `runs/wickets` are skipped silently — only parsed states feed the
+state-change detector.
+
+**Vertical (9:16) framing:** `reframe.focus_x` (0.0 left → 1.0 right,
+0.5 centre) places the crop window; the pitch is usually central, so
+0.5 is right most of the time. `selection.pre_pad_s` / `post_pad_s`
+also frame the action — the lead-in keeps the bowler's run-up and the
+tail-out keeps the crowd reaction inside the vertical cut.
+`transforms.zoompan` stays **off by default**: it is extremely slow
+in software (a 17 s clip took 9+ minutes on a small VM) — enable it
+only on fast hardware after testing it.
+
 ### Tweaking the timeline by hand
 
 `detect`/`run` write `timeline.json` — edit the clip `start`/`end`
@@ -211,6 +269,7 @@ output/
 ├── audio.wav                # mono 16 kHz audio used for detection
 ├── events.json              # every detected event with scores
 ├── timeline.json            # curated clips (edit this to tweak the reel)
+├── summary.json             # per-run diagnostic summary (tuning)
 ├── captions.srt             # when captions.mode is whisper/srt
 ├── clips/
 │   ├── clip_01.mp4
@@ -245,7 +304,8 @@ pytest -q
 
 The suite covers config parsing/validation, timeline ranking and
 merging, CLI argument validation, audio peak detection on synthetic
-WAVs, and ffmpeg command construction (mocked subprocess).
+WAVs, ffmpeg command construction (mocked subprocess), run-summary
+diagnostics, and scoreboard OCR parsing/fallback behaviour.
 
 ## Disclaimer — copyright & rights compliance
 

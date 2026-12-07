@@ -41,7 +41,12 @@ except ImportError:  # pragma: no cover
 
 # "123/4" or "123-4" with an optional overs suffix like "(12.3 ov)".
 SCORE_RE = re.compile(r"(?P<runs>\d{1,3})\s*[/\-]\s*(?P<wickets>\d{1,2})")
-OVERS_RE = re.compile(r"\(?\s*(?P<overs>\d{1,2}(?:\.\d)?)\s*(?:ov|overs)?\s*\)?")
+# Overs only count when parenthesised "(12.3)" or marked "12.3 ov" —
+# a bare number after the score (e.g. a batsman's "87") is NOT overs.
+OVERS_RE = re.compile(
+    r"(?:\(\s*(?P<overs>\d{1,2}(?:\.\d)?)\s*\)"
+    r"|(?P<overs2>\d{1,2}(?:\.\d)?)\s*(?:ov|overs))"
+)
 
 EVENT_WEIGHTS = {
     "wicket": 1.0,
@@ -142,7 +147,10 @@ def parse_score_text(text: str) -> tuple[int, int, float | None] | None:
     runs = int(match.group("runs"))
     wickets = int(match.group("wickets"))
     overs_match = OVERS_RE.search(text[match.end():])
-    overs = float(overs_match.group("overs")) if overs_match else None
+    overs = None
+    if overs_match is not None:
+        raw = overs_match.group("overs") or overs_match.group("overs2")
+        overs = float(raw) if raw is not None else None
     return runs, wickets, overs
 
 

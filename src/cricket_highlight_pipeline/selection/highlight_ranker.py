@@ -319,6 +319,9 @@ def build_timeline(
         "source": source,
         "target_duration_s": target,
         "total_duration_s": round(total, 3),
+        "events_total": len(events),
+        "merged_clips": len(merged),
+        "selected_clips": len(selected),
         "clips": [c.to_dict() for c in selected],
     }
     logger.info(

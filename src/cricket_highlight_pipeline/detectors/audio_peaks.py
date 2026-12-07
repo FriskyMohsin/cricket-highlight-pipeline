@@ -119,6 +119,37 @@ def _normalise(energies: np.ndarray) -> np.ndarray:
     return energies / peak
 
 
+@dataclass
+class AudioDetectionStats:
+    """Per-run statistics for one audio peak-detection pass.
+
+    These feed the run summary (``summary.json``) so detection can be
+    tuned on real footage without re-reading the audio.
+    """
+
+    window_s: float = 0.5
+    threshold: float = 0.0
+    threshold_mode: str = "mean+std"  # "mean+std" | "percentile"
+    n_windows: int = 0
+    raw_peaks: int = 0       # contiguous above-threshold runs, pre-merge
+    merged_events: int = 0   # after merging nearby peaks
+    kept_events: int = 0     # after the min_peak_s filter
+    filtered_short: int = 0  # merged - kept
+
+    def to_dict(self) -> dict:
+        """Return the stats as a plain dict (JSON-safe)."""
+        return {
+            "window_s": self.window_s,
+            "threshold": round(self.threshold, 4),
+            "threshold_mode": self.threshold_mode,
+            "n_windows": self.n_windows,
+            "raw_peaks": self.raw_peaks,
+            "merged_events": self.merged_events,
+            "kept_events": self.kept_events,
+            "filtered_short": self.filtered_short,
+        }
+
+
 def detect_peaks(
     wav_path: str | Path,
     *,
@@ -143,24 +174,55 @@ def detect_peaks(
     Returns:
         List of :class:`AudioEvent`, sorted by start time.
     """
+    events, _stats = detect_peaks_with_stats(
+        wav_path,
+        window_s=window_s,
+        threshold_k=threshold_k,
+        percentile=percentile,
+        merge_gap_s=merge_gap_s,
+        min_peak_s=min_peak_s,
+    )
+    return events
+
+
+def detect_peaks_with_stats(
+    wav_path: str | Path,
+    *,
+    window_s: float = 0.5,
+    threshold_k: float = 1.5,
+    percentile: float | None = None,
+    merge_gap_s: float = 2.0,
+    min_peak_s: float = 0.5,
+) -> tuple[list[AudioEvent], AudioDetectionStats]:
+    """Detect high-energy moments and return detection statistics.
+
+    Same behaviour as :func:`detect_peaks`, plus an
+    :class:`AudioDetectionStats` record (raw/merged/kept counts and the
+    effective threshold) for the run summary and tuning.
+    """
+    stats = AudioDetectionStats(window_s=window_s)
     samples, sample_rate = read_wav_mono(wav_path)
     if samples.size == 0:
         logger.warning("Empty audio file: %s", wav_path)
-        return []
+        return [], stats
 
     energies, _ = window_energies(samples, sample_rate, window_s)
     normalised = _normalise(energies)
+    stats.n_windows = len(energies)
 
     if percentile is not None:
         threshold = float(np.percentile(normalised, percentile))
+        stats.threshold_mode = "percentile"
     else:
         threshold = float(np.mean(normalised) + threshold_k * np.std(normalised))
+        stats.threshold_mode = "mean+std"
+    stats.threshold = threshold
     if threshold >= 1.0:
         # No window stands out from the rest (flat/steady audio) —
         # there is nothing to call a peak.
         logger.info("Audio has no standout windows (threshold=%.3f) — no peaks",
                     threshold)
-        return []
+        return [], stats
     threshold = max(threshold, 0.05)
     logger.info(
         "Audio peak threshold: %.3f (mean=%.3f, std=%.3f, windows=%d)",
@@ -182,9 +244,13 @@ def detect_peaks(
             start_idx = None
     if start_idx is not None:
         events.append(_make_event(start_idx, len(above) - 1, normalised, window_s))
+    stats.raw_peaks = len(events)
 
     merged = merge_events(events, merge_gap_s=merge_gap_s)
+    stats.merged_events = len(merged)
     kept = [e for e in merged if e.duration >= min_peak_s]
+    stats.kept_events = len(kept)
+    stats.filtered_short = len(merged) - len(kept)
     logger.info(
         "Audio detection: %d raw peaks -> %d merged -> %d kept "
         "(threshold=%.3f, min_peak_s=%.2f)",
@@ -194,7 +260,7 @@ def detect_peaks(
         threshold,
         min_peak_s,
     )
-    return kept
+    return kept, stats
 
 
 def _make_event(
