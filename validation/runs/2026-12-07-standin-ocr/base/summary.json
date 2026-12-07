@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "source": "match.mp4",
+  "video_duration_s": 120.064,
+  "audio": {
+    "window_s": 0.5,
+    "threshold": 0.6404,
+    "threshold_mode": "mean+std",
+    "n_windows": 241,
+    "raw_peaks": 3,
+    "merged_events": 3,
+    "kept_events": 3,
+    "filtered_short": 0
+  },
+  "scoreboard": {
+    "enabled": true,
+    "available": true,
+    "reason": "ok",
+    "events": 1
+  },
+  "selection": {
+    "events_total": 4,
+    "merged_clips": 3,
+    "selected_clips": 3,
+    "total_duration_s": 52.5,
+    "target_min_s": 120,
+    "target_max_s": 180,
+    "target_met": false,
+    "merge_ratio": 1.33,
+    "heavy_merging": false
+  },
+  "notes": [
+    "Too few events to reach target_min_s: reel is 68s short \u2014 lower audio.threshold_k, widen selection.pre_pad_s / post_pad_s, enable scoreboard detection, or lower selection.target_min_s."
+  ]
+}

@@ -18,6 +18,23 @@ def test_build_concat_list(tmp_path) -> None:
     assert text == "file '/tmp/a.mp4'\nfile '/tmp/b.mp4'\n"
 
 
+def test_build_concat_list_resolves_relative_paths(tmp_path) -> None:
+    """Relative clip paths are written absolute.
+
+    ffmpeg's concat demuxer resolves relative entries against the
+    list file's own directory, so a relative --output-dir used to
+    double the directory prefix and fail the render with
+    "Impossible to open ..." (found by the 2026-12-07 stand-in OCR
+    audit, whose out-dir was a relative repo path).
+    """
+    clips = [Path("validation/runs/x/clips/clip_01.mp4")]
+    list_path = compiler.build_concat_list(clips, tmp_path / "list.txt")
+    text = list_path.read_text(encoding="utf-8")
+    assert text.startswith("file '/")
+    assert "validation/runs/x/clips/clip_01.mp4'" in text
+    assert text.count("validation/runs/x/clips/clip_01.mp4") == 1
+
+
 def test_build_compile_command_standard(tmp_path) -> None:
     """The standard preset builds a libx264/aac loudnorm command."""
     cmd = compiler.build_compile_command(

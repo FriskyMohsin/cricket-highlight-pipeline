@@ -55,8 +55,13 @@ def build_concat_list(clip_paths: list[Path], list_path: Path) -> Path:
     list_path.parent.mkdir(parents=True, exist_ok=True)
     lines = []
     for clip in clip_paths:
+        # Always write ABSOLUTE paths: ffmpeg's concat demuxer resolves
+        # relative entries against the list file's own directory, so a
+        # relative clip path breaks as soon as --output-dir is relative
+        # (the directory gets prepended twice and the file is not found).
+        absolute = str(Path(clip).resolve())
         # Quote the path for the concat demuxer (single quotes escaped).
-        escaped = str(clip).replace("'", "'\\''")
+        escaped = absolute.replace("'", "'\\''")
         lines.append(f"file '{escaped}'")
     list_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return list_path

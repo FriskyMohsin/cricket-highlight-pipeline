@@ -133,5 +133,10 @@ scripted crowd cheers, so expected results are known in advance.
 - `runs/2026-12-07-ocr-focusx/` — same stand-in with
   `--scoreboard` (first live OCR: 120/120 parsed, 1 boundary
   event) plus the `focus_x` 0.5 vs 0.2 frame comparison.
+- `runs/2026-12-07-standin-ocr/` — re-verification after a VM
+  replacement wiped tesseract: reinstalled 5.3.4, OCR again
+  120/120 with the same `SIX! 262/4` event. This run also found
+  and fixed a real bug: relative `--out-dir` broke `render`
+  (concat list held relative clip paths — now written absolute).
   Real-match results belong in a new dated directory, with the
   same report shape, so runs stay comparable.
