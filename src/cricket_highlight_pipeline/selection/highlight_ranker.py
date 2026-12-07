@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -351,3 +352,110 @@ def load_timeline(path: str | Path) -> dict:
     if not isinstance(timeline, dict) or "clips" not in timeline:
         raise ValueError(f"Invalid timeline file (no 'clips' key): {path}")
     return timeline
+
+
+def validate_timeline(
+    timeline: dict, *, video_duration_s: float | None = None
+) -> list[str]:
+    """Check a (possibly hand-edited) timeline for common mistakes.
+
+    The ranker always writes valid timelines, but a hand edit can
+    introduce problems that only surface later as confusing ffmpeg
+    errors. This catches them up front, all at once:
+
+    * no clips at all (e.g. everything deleted by hand)
+    * missing / non-numeric ``id`` / ``start`` / ``end``
+    * negative start, ``end <= start``, zero/negative duration
+    * ``end`` beyond the video duration (when known)
+    * duplicate clip ids
+    * clips out of chronological order
+    * overlapping clips
+
+    Args:
+        timeline: Timeline dict as produced by the ranker (or edited).
+        video_duration_s: Source video length; out-of-bounds checks
+            are skipped when unknown.
+
+    Returns:
+        List of human-readable problems (empty when the timeline is
+        valid).
+    """
+    issues: list[str] = []
+    clips = timeline.get("clips")
+    if not isinstance(clips, list):
+        return ["Timeline has no 'clips' list"]
+    if not clips:
+        return [
+            "Timeline has no clips — every clip was removed or the "
+            "timeline is empty. Re-run 'detect' or restore a clip."
+        ]
+
+    parsed: list[tuple[str, float, float]] = []
+    for i, clip in enumerate(clips):
+        label = f"clip #{i + 1}"
+        if not isinstance(clip, dict):
+            issues.append(f"{label}: not an object: {clip!r}")
+            continue
+        clip_id = clip.get("id")
+        if not clip_id:
+            issues.append(f"{label}: missing 'id'")
+            label = f"clip #{i + 1}"
+        else:
+            label = f"clip {clip_id!r}"
+        try:
+            start = float(clip["start"])
+            end = float(clip["end"])
+        except (KeyError, TypeError, ValueError):
+            issues.append(
+                f"{label}: needs numeric 'start'/'end': {clip!r}"
+            )
+            continue
+        if not (math.isfinite(start) and math.isfinite(end)):
+            issues.append(f"{label}: start/end must be finite numbers")
+            continue
+        if start < 0:
+            issues.append(f"{label}: start is negative ({start})")
+        if end <= start:
+            issues.append(
+                f"{label}: end ({end}) must be after start ({start})"
+            )
+            continue
+        if video_duration_s is not None and end > video_duration_s:
+            issues.append(
+                f"{label}: end ({end}s) is beyond the video "
+                f"({video_duration_s:.1f}s) — trim it to fit"
+            )
+        parsed.append((str(clip_id), start, end))
+
+    ids = [clip_id for clip_id, _s, _e in parsed]
+    for dup in sorted({c for c in ids if ids.count(c) > 1}):
+        issues.append(f"Duplicate clip id: {dup!r}")
+
+    ordered = [start for _i, start, _e in parsed]
+    if ordered != sorted(ordered):
+        issues.append("Clips are not in chronological order")
+
+    for (id_a, _s_a, end_a), (id_b, start_b, _e_b) in zip(
+        sorted(parsed, key=lambda c: c[1]),
+        sorted(parsed, key=lambda c: c[1])[1:],
+    ):
+        if start_b < end_a:
+            issues.append(
+                f"Clips overlap: {id_a!r} ends at {end_a}s but "
+                f"{id_b!r} starts at {start_b}s"
+            )
+    return issues
+
+
+def validate_timeline_or_raise(
+    timeline: dict, *, video_duration_s: float | None = None
+) -> None:
+    """Validate a timeline, raising ``ValueError`` on the first problem.
+
+    See :func:`validate_timeline` for the checks performed.
+    """
+    issues = validate_timeline(timeline, video_duration_s=video_duration_s)
+    if issues:
+        raise ValueError(
+            "Invalid timeline:\n - " + "\n - ".join(issues)
+        )

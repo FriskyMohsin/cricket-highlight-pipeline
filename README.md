@@ -143,7 +143,16 @@ cricket-highlights edit --input media/match.mp4 \
 Reframing and transforms come from the config: `reframe.aspect`
 (`16:9` or `9:16`), `transforms.color_grade`, `transforms.zoompan`,
 `transforms.loudnorm`, `transforms.tempo`, and `captions.mode`
-(`off` / `whisper` / `srt`).
+(`off` / `whisper` / `srt`). `edit` validates the timeline first
+and refuses broken hand edits (see `validate` below).
+
+### `validate` — check a hand-edited timeline
+
+```bash
+cricket-highlights validate --input media/match.mp4 --output-dir output/
+# "Timeline valid: 6 clips, 2m12s total" — or lists every problem
+# (overlaps, out-of-bounds, empty, out-of-order, duplicate ids)
+```
 
 ### `render` — compile the final video(s)
 
@@ -199,29 +208,63 @@ Synthetic tests prove the code paths; real stadium audio is what
 proves the tuning. Run the stages separately on a real recording,
 read the summary, tweak, repeat.
 
+### Step-by-step run & audit procedure
+
 ```bash
-# 1. Ingest + detect with the real-footage tuning preset
+# 1. Ingest — validates the file, probes metadata, extracts audio
 cricket-highlights ingest --input media/match.mp4 --output-dir output/sample
+
+# 2. Detect with the real-footage tuning preset
 cricket-highlights detect --input media/match.mp4 \
     --config examples/config.real_sample.yaml --output-dir output/sample
 
-# 2. Read the run summary (also saved as output/sample/summary.json)
-cat output/sample/summary.json
+# 3. Audit the outputs (in this order)
+cat output/sample/summary.json          # counts + tuning notes
+python -m json.tool output/sample/events.json | head -80
 python -m json.tool output/sample/timeline.json | head -60
 
-# 3. Optionally tweak timeline.json by hand (start/end, delete clips),
-#    then render only the later stages
+# 4. Validate the timeline (catches hand-edit mistakes, see below)
+cricket-highlights validate --input media/match.mp4 --output-dir output/sample
+
+# 5. Optionally tweak timeline.json by hand (start/end, delete clips),
+#    then validate again before editing
 cricket-highlights edit --input media/match.mp4 --output-dir output/sample
 cricket-highlights render --output-dir output/sample
 ```
 
-`summary.json` reports the numbers that decide tuning: total video
-duration, RMS windows and the effective audio threshold, raw peaks →
-merged → kept events, scoreboard availability/events, and selection
-counts (`events_total` → `merged_clips` → `selected_clips`, total
-reel duration vs the target window). Its `notes` call out the edge
-cases: no events at all, a reel too short for `target_min_s`, heavy
-merging, or a scoreboard stack that fell back to audio-only.
+**What to check in each file:**
+
+* `summary.json` — the numbers that decide tuning: total video
+  duration, RMS windows and the effective audio threshold, raw peaks
+  → merged → kept events, scoreboard availability/events, and
+  selection counts (`events_total` → `merged_clips` →
+  `selected_clips`, total reel duration vs the target window). Its
+  `notes` call out the edge cases: no events at all, a reel too
+  short for `target_min_s`, heavy merging, or a scoreboard stack
+  that fell back to audio-only.
+* `events.json` — every detected event with `start`, `end`,
+  `duration` and `score`. Sanity-check a few timestamps against the
+  video (did the cheer at 12:34 actually make the list?).
+* `timeline.json` — the curated clips. Check the clip boundaries
+  cover the ball + the reaction (pre/post padding), and that no two
+  clips overlap. Hand edits are allowed: change `start`/`end`,
+  delete whole clip entries — then run `validate` before `edit`.
+
+**Manual-edit rules (`validate` enforces all of them):**
+
+| Mistake | What `validate` says |
+|---|---|
+| All clips deleted | "Timeline has no clips" |
+| Negative `start`, or `end <= start` | Names the clip and the bad values |
+| `end` past the video length | "beyond the video (3600.0s) — trim it to fit" |
+| Two clips overlapping | Names both clips and the overlap |
+| Clips out of chronological order | "Clips are not in chronological order" |
+| Duplicate clip `id` | "Duplicate clip id" |
+
+`edit` runs the same check before touching ffmpeg, so a bad edit
+fails loudly with every problem listed at once instead of dying
+halfway through extraction. `validate` on its own needs no video —
+pass `--input` only when you also want the out-of-bounds check.
 
 | What you see | What to change |
 |---|---|
@@ -231,16 +274,47 @@ merging, or a scoreboard stack that fell back to audio-only.
 | Everything merged into 1–2 clips | Lower `audio.merge_gap_s` / `selection.merge_gap_s`, or raise `audio.threshold_k` |
 | Reel still short after tuning | Lower `selection.target_min_s` |
 
-**Optional extras (checked 2026-12-07 in this environment):**
-`opencv-python`, `pytesseract`, `faster-whisper` and the `tesseract`
-binary are **not installed** — so `scoreboard.enabled: true` logs a
-warning and falls back to audio-only without crashing, and
-`captions.mode: whisper` raises a clear error telling you to install
-the extras. Install them with `pip install -e ".[cv,whisper]"` plus a
-system `tesseract`, then re-run `detect` with
-`--set scoreboard.enabled=true`. Noisy OCR frames that do not parse
-as `runs/wickets` are skipped silently — only parsed states feed the
-state-change detector.
+### Optional extras — install & verify
+
+Nothing heavy is installed by default. Install only what you need,
+then verify with the commands below (no video required for the
+checks):
+
+```bash
+# Scoreboard OCR: OpenCV + pytesseract + the tesseract binary
+pip install -e ".[cv]"
+sudo apt install tesseract-ocr        # Ubuntu/Debian
+# brew install tesseract              # macOS
+python -c "from cricket_highlight_pipeline.detectors.scoreboard_cv import dependencies_available, parse_score_text; print(dependencies_available()); print(parse_score_text('256/4 (32.1 ov)'))"
+tesseract --version
+
+# Whisper captions: faster-whisper (CPU, int8 — 'tiny' is fastest)
+pip install -e ".[whisper]"
+python -c "from faster_whisper import WhisperModel; print('faster-whisper ok')"
+```
+
+**Readiness notes (checked in code, not just docs):**
+
+* **Scoreboard OCR** — empty OCR text and non-standard score formats
+  are skipped, never crash: only `runs/wickets` strings parse
+  (4-digit totals like `1200/5` work; a bare number after the score,
+  e.g. a batsman's `87`, is not mistaken for overs). If frames are
+  sampled but nothing parses, the detector logs a warning naming the
+  ROI so you know to adjust it. For long matches, raise
+  `scoreboard.sample_every_s` (5s is plenty — the score changes
+  slowly) instead of sampling every second on a slow CPU.
+* **Whisper captions** — a missing media file fails with a clear
+  error before any model loads; a transcription with no speech
+  (silent audio) skips captions with a warning instead of writing
+  an empty SRT that would fail at burn-in; an empty user-provided
+  SRT is rejected up front. On slow CPUs keep `whisper_model: tiny`
+  — larger models are much slower for the same short commentary.
+* **Fallbacks (checked 2026-12-07 in this environment):**
+  `opencv-python`, `pytesseract`, `faster-whisper` and the `tesseract`
+  binary are **not installed** — so `scoreboard.enabled: true` logs a
+  warning and falls back to audio-only without crashing, and
+  `captions.mode: whisper` raises a clear error telling you to install
+  the extras.
 
 **Vertical (9:16) framing:** `reframe.focus_x` (0.0 left → 1.0 right,
 0.5 centre) places the crop window; the pitch is usually central, so
@@ -251,12 +325,21 @@ tail-out keeps the crowd reaction inside the vertical cut.
 in software (a 17 s clip took 9+ minutes on a small VM) — enable it
 only on fast hardware after testing it.
 
+**9:16 + loudnorm + captions safety:** these three compose as
+separate ffmpeg passes, so they cannot conflict — extraction applies
+the crop/scale video filter plus the loudnorm audio filter, and
+caption burn-in runs afterwards as its own pass with the `subtitles`
+filter (margin kept clear of the scoreboard/action area). Verified
+by test: 9:16 extraction with loudnorm and an SRT burn-in produces
+a 720×1280 captioned clip, and both render presets compile cleanly.
+
 ### Tweaking the timeline by hand
 
 `detect`/`run` write `timeline.json` — edit the clip `start`/`end`
 values (or delete clips) and re-run only the later stages:
 
 ```bash
+cricket-highlights validate --input media/match.mp4 --output-dir output/
 cricket-highlights edit --input media/match.mp4 --output-dir output/
 cricket-highlights render --output-dir output/
 ```
@@ -303,9 +386,11 @@ pytest -q
 ```
 
 The suite covers config parsing/validation, timeline ranking and
-merging, CLI argument validation, audio peak detection on synthetic
-WAVs, ffmpeg command construction (mocked subprocess), run-summary
-diagnostics, and scoreboard OCR parsing/fallback behaviour.
+merging, hand-edited timeline validation, CLI argument validation,
+audio peak detection on synthetic WAVs, ffmpeg command construction
+(mocked subprocess), run-summary diagnostics, scoreboard OCR
+parsing/fallback behaviour, caption edge cases, and the 9:16 +
+loudnorm + captions combination.
 
 ## Disclaimer — copyright & rights compliance
 

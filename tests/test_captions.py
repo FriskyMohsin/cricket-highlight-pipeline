@@ -71,6 +71,37 @@ def test_write_srt_format(tmp_path) -> None:
     assert "2\n00:01:01,000 --> 00:01:03,000\nSix runs." in text
 
 
+def test_prepare_captions_srt_empty_file(tmp_path) -> None:
+    """An empty SRT file is a clear error, not a silent burn failure."""
+    srt = tmp_path / "empty.srt"
+    srt.write_text("", encoding="utf-8")
+    with pytest.raises(MediaError, match="Caption file is empty"):
+        captions.prepare_captions(mode="srt", srt_path=srt)
+
+
+def test_prepare_captions_whisper_missing_media(monkeypatch, tmp_path) -> None:
+    """Whisper with a missing media file fails before model loading."""
+    monkeypatch.setattr(captions, "WhisperModel", object())
+    with pytest.raises(MediaError, match="Media file not found"):
+        captions.prepare_captions(
+            mode="whisper", audio_or_video=tmp_path / "nope.wav"
+        )
+
+
+def test_prepare_captions_whisper_no_segments(monkeypatch, tmp_path) -> None:
+    """Whisper with no speech returns None (skip captions, no empty SRT)."""
+    monkeypatch.setattr(
+        captions, "transcribe_with_whisper", lambda *a, **k: []
+    )
+    media = tmp_path / "silent.wav"
+    media.write_bytes(b"fake")
+    result = captions.prepare_captions(
+        mode="whisper", audio_or_video=media, out_path=tmp_path / "captions.srt"
+    )
+    assert result is None
+    assert not (tmp_path / "captions.srt").exists()
+
+
 def test_burn_captions_command(tmp_path, monkeypatch) -> None:
     """burn_captions uses the subtitles filter with the margin (mocked)."""
     clip = tmp_path / "clip_01.mp4"

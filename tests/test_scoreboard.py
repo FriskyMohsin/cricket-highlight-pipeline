@@ -17,6 +17,19 @@ def test_parse_score_text_basic() -> None:
     assert sb.parse_score_text("IND 45-2") == (45, 2, None)
 
 
+def test_parse_score_text_four_digit_totals() -> None:
+    """Test/first-class totals over 999 parse (not truncated to 3 digits)."""
+    assert sb.parse_score_text("1200/5") == (1200, 5, None)
+    assert sb.parse_score_text("952/6 dec (149.2 ov)") == (952, 6, 149.2)
+
+
+def test_parse_score_text_overs_forms() -> None:
+    """Overs parse parenthesised or 'ov'-marked, never bare numbers."""
+    assert sb.parse_score_text("256/4 (32.1)") == (256, 4, 32.1)
+    assert sb.parse_score_text("256/4 32.1 ov") == (256, 4, 32.1)
+    assert sb.parse_score_text("256/4 49.5") == (256, 4, None)
+
+
 def test_parse_score_text_noisy() -> None:
     """Noisy / non-numeric OCR text returns None instead of crashing."""
     assert sb.parse_score_text("") is None
@@ -124,6 +137,68 @@ def test_detect_scoreboard_unopenable_video(monkeypatch, tmp_path) -> None:
     video = tmp_path / "match.mp4"
     video.write_bytes(b"fake")
     assert sb.detect_scoreboard_events(video) == []
+
+
+def test_detect_scoreboard_warns_when_nothing_parses(
+    tmp_path, monkeypatch, caplog
+) -> None:
+    """Frames sampled but no score parsed -> a warning naming the ROI."""
+    import logging
+
+    class _Frame:
+        def __getitem__(self, key):
+            return self
+
+    class _Cap:
+        def __init__(self):
+            self.n = 0
+
+        def isOpened(self):
+            return True
+
+        def get(self, prop):
+            return {5: 30.0, 3: 1280, 4: 720}.get(prop, 0)
+
+        def grab(self):
+            self.n += 1
+            return self.n <= 3  # 3 frames, then EOF
+
+        def retrieve(self):
+            return True, _Frame()
+
+        def release(self):
+            pass
+
+    class _FakeCV2:
+        CAP_PROP_FPS = 5
+        CAP_PROP_FRAME_WIDTH = 3
+        CAP_PROP_FRAME_HEIGHT = 4
+
+        def VideoCapture(self, _path):
+            return _Cap()
+
+        def cvtColor(self, crop, code):
+            return crop
+
+        def threshold(self, gray, a, b, c):
+            return 0, gray
+
+        def resize(self, img, *args, **kwargs):
+            return img
+
+    monkeypatch.setattr(sb, "cv2", _FakeCV2())
+    monkeypatch.setattr(sb, "dependencies_available", lambda: (True, "ok"))
+    # OCR returns crowd noise, never a score.
+    monkeypatch.setattr(sb, "_ocr_frame", lambda *a, **k: "crowd cheering")
+    video = tmp_path / "match.mp4"
+    video.write_bytes(b"fake")
+    with caplog.at_level(logging.WARNING, logger="cricket_highlight_pipeline.detectors.scoreboard_cv"):
+        events = sb.detect_scoreboard_events(
+            video, sample_every_s=1.0, max_samples=10
+        )
+    assert events == []
+    assert "no score parsed" in caplog.text
+    assert "scoreboard.roi" in caplog.text
 
 
 def test_cli_detect_scoreboard_fallback(tmp_path, monkeypatch) -> None:

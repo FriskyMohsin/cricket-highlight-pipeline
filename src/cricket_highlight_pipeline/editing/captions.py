@@ -135,6 +135,8 @@ def prepare_captions(
         srt = Path(srt_path)
         if not srt.exists():
             raise MediaError(f"Caption file not found: {srt}")
+        if srt.stat().st_size == 0:
+            raise MediaError(f"Caption file is empty: {srt}")
         logger.info("Using provided captions: %s", srt)
         if out_path is not None:
             # Copy into the output dir so <output-dir>/captions.srt
@@ -149,9 +151,27 @@ def prepare_captions(
     if mode == "whisper":
         if audio_or_video is None:
             raise MediaError("captions.mode='whisper' needs an audio/video input")
+        if WhisperModel is not None:
+            # Only check the file when the dependency exists — otherwise
+            # transcribe_with_whisper raises the install error first.
+            media = Path(audio_or_video)
+            if not media.exists():
+                raise MediaError(
+                    f"Media file not found for transcription: {media}"
+                )
         segments = transcribe_with_whisper(
             audio_or_video, model_name=whisper_model
         )
+        if not segments:
+            # A silent stretch (or unintelligible audio) legitimately
+            # yields no speech — skip captions instead of writing an
+            # empty SRT that would fail at burn-in.
+            logger.warning(
+                "Whisper produced no caption segments for %s — "
+                "continuing without captions",
+                audio_or_video,
+            )
+            return None
         destination = Path(out_path) if out_path else Path("captions.srt")
         return write_srt(segments, destination)
     raise MediaError(f"Unknown captions mode: {mode!r} (off | whisper | srt)")

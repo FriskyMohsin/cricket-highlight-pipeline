@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +51,7 @@ from .selection.highlight_ranker import (
     CandidateEvent,
     build_timeline,
     load_timeline,
+    validate_timeline,
     write_timeline,
 )
 from .utils.logging_utils import setup_logging
@@ -224,10 +226,15 @@ def _edit_from_timeline(
     if srt is not None:
         captioned: list[Path] = []
         for clip in clips:
-            out = clip.with_name(f"{clip.stem}_cap.mp4")
-            captioned.append(
-                burn_captions(clip, srt, out, margin_v=cfg.captions.margin_v)
+            cap_path = clip.with_name(f"{clip.stem}_cap.mp4")
+            burned = burn_captions(
+                clip, srt, cap_path, margin_v=cfg.captions.margin_v
             )
+            # Replace the uncaptioned clip in place: a later `render`
+            # globs clips/*.mp4, so leaving both files would double
+            # every captioned clip in the reel.
+            os.replace(burned, clip)
+            captioned.append(clip)
         return captioned
     return clips
 
@@ -327,9 +334,58 @@ def cmd_edit(args: argparse.Namespace, cfg: AppConfig) -> int:
             f"Timeline not found: {timeline_path}. Run 'detect' first "
             "or pass --timeline <timeline.json>."
         )
-    timeline = load_timeline(timeline_path)
+    try:
+        timeline = load_timeline(timeline_path)
+    except ValueError as exc:
+        raise MediaError(f"Invalid timeline file {timeline_path}: {exc}") from exc
+    # Hand-edited timelines fail loudly HERE (with every problem
+    # listed at once) instead of surfacing as confusing ffmpeg
+    # errors halfway through extraction.
+    video_duration = probe_video(video).duration_s
+    issues = validate_timeline(timeline, video_duration_s=video_duration)
+    if issues:
+        raise MediaError(
+            "Invalid timeline.json — fix it before running 'edit':\n - "
+            + "\n - ".join(issues)
+        )
     clips = _edit_from_timeline(timeline, video, cfg, out_dir)
     print(f"Extracted {len(clips)} clips -> {out_dir / 'clips'}")
+    return 0
+
+
+def cmd_validate(args: argparse.Namespace, cfg: AppConfig) -> int:
+    """validate: check a timeline.json for hand-edit mistakes."""
+    out_dir = ensure_dir(cfg.output_dir)
+    timeline_path = Path(
+        getattr(args, "timeline", None) or out_dir / "timeline.json"
+    )
+    if not timeline_path.exists():
+        raise MediaError(
+            f"Timeline not found: {timeline_path}. Run 'detect' first "
+            "or pass --timeline <timeline.json>."
+        )
+    try:
+        timeline = load_timeline(timeline_path)
+    except ValueError as exc:
+        raise MediaError(f"Invalid timeline file {timeline_path}: {exc}") from exc
+    video_duration = None
+    input_arg = getattr(args, "input", None)
+    if input_arg:
+        video = Path(input_arg)
+        if not video.exists():
+            raise MediaError(f"Input video not found: {video}")
+        video_duration = probe_video(video).duration_s
+    issues = validate_timeline(timeline, video_duration_s=video_duration)
+    if issues:
+        raise MediaError(
+            f"Timeline {timeline_path} has {len(issues)} problem(s):\n - "
+            + "\n - ".join(issues)
+        )
+    total = float(timeline.get("total_duration_s", 0.0))
+    print(
+        f"Timeline valid: {len(timeline['clips'])} clips, "
+        f"{format_duration(total)} total"
+    )
     return 0
 
 
@@ -485,6 +541,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Timeline JSON (default: <output-dir>/timeline.json)",
     )
     p_edit.set_defaults(func=cmd_edit)
+
+    p_validate = sub.add_parser(
+        "validate", parents=[common],
+        help="Check a timeline.json for hand-edit mistakes")
+    p_validate.add_argument(
+        "--input", default=None,
+        help="Input video file (probed for out-of-bounds checks)")
+    p_validate.add_argument(
+        "--timeline", default=None,
+        help="Timeline JSON (default: <output-dir>/timeline.json)",
+    )
+    p_validate.set_defaults(func=cmd_validate)
 
     p_render = sub.add_parser(
         "render", parents=[common],

@@ -40,12 +40,14 @@ except ImportError:  # pragma: no cover
     pytesseract = None  # type: ignore[assignment]
 
 # "123/4" or "123-4" with an optional overs suffix like "(12.3 ov)".
-SCORE_RE = re.compile(r"(?P<runs>\d{1,3})\s*[/\-]\s*(?P<wickets>\d{1,2})")
+# Runs allow up to 4 digits: Test/first-class totals can pass 999.
+SCORE_RE = re.compile(r"(?P<runs>\d{1,4})\s*[/\-]\s*(?P<wickets>\d{1,2})")
 # Overs only count when parenthesised "(12.3)" or marked "12.3 ov" —
 # a bare number after the score (e.g. a batsman's "87") is NOT overs.
+# Up to 3 digits: Test innings can run past 100 overs.
 OVERS_RE = re.compile(
-    r"(?:\(\s*(?P<overs>\d{1,2}(?:\.\d)?)\s*\)"
-    r"|(?P<overs2>\d{1,2}(?:\.\d)?)\s*(?:ov|overs))"
+    r"(?:\(\s*(?P<overs>\d{1,3}(?:\.\d)?)\s*\)"
+    r"|(?P<overs2>\d{1,3}(?:\.\d)?)\s*(?:ov|overs))"
 )
 
 EVENT_WEIGHTS = {
@@ -231,7 +233,7 @@ def detect_scoreboard_events(
     sample_every_s: float = 1.0,
     ocr_lang: str = "eng",
     tesseract_cmd: str = "tesseract",
-    max_samples: int = 3600,
+    max_samples: int = 14400,
 ) -> list[ScoreboardEvent]:
     """Detect scoreboard events in a video via ROI + OCR.
 
@@ -242,7 +244,10 @@ def detect_scoreboard_events(
         sample_every_s: How often to sample a frame for OCR.
         ocr_lang: Tesseract language.
         tesseract_cmd: Path/name of the tesseract binary.
-        max_samples: Safety cap on sampled frames.
+        max_samples: Safety cap on sampled frames (default covers ~4h
+            at 1s sampling; for longer matches raise ``sample_every_s``
+            instead — the score changes slowly, 5s sampling is plenty
+            and 5x faster on slow CPUs).
 
     Returns:
         List of scoreboard events. Returns ``[]`` (with a warning) when
@@ -321,4 +326,13 @@ def detect_scoreboard_events(
         samples,
         len(states),
     )
+    if samples > 0 and not states:
+        logger.warning(
+            "Scoreboard detection: %d frames sampled but no score parsed "
+            "— check scoreboard.roi %s actually shows the score bug, "
+            "and that tesseract reads the broadcast font (try a larger "
+            "ROI or ocr_lang). Falling back to audio-only events.",
+            samples,
+            roi,
+        )
     return detect_state_changes(states)
