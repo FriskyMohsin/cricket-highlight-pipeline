@@ -43,6 +43,23 @@ def test_parse_score_text_embedded() -> None:
     assert sb.parse_score_text("AUS 256/3\nBAT: SMITH 87") == (256, 3, None)
 
 
+def test_parse_score_text_rejects_bowler_figures() -> None:
+    """Bowler figures are not team scores: >10 wickets is impossible.
+
+    Real-footage finding (IND v PAK, 2026-12-07): the bottom strip also
+    carries "NAWAZ 0-14" / "SHAHEEN 0-31", which used to parse as
+    (0, 14) / (0, 31) and become phantom "Wicket! 0/14" events.
+    """
+    assert sb.parse_score_text("NAWAZ 0-14") is None
+    assert sb.parse_score_text("SHAHEEN 0-31") is None
+    assert sb.parse_score_text("0-14") is None
+    assert sb.parse_score_text("0-11") is None
+    # Genuine scores still parse, including 10 wickets down.
+    assert sb.parse_score_text("120-2") == (120, 2, None)
+    assert sb.parse_score_text("7/10") == (7, 10, None)
+    assert sb.parse_score_text("97/9") == (97, 9, None)
+
+
 def _state(t: float, runs: int, wickets: int) -> sb.ScoreState:
     return sb.ScoreState(time_s=t, runs=runs, wickets=wickets)
 
@@ -89,6 +106,72 @@ def test_state_changes_no_change() -> None:
     assert sb.detect_state_changes([_state(0, 100, 2), _state(10, 100, 2)]) == []
     assert sb.detect_state_changes([]) == []
     assert sb.detect_state_changes([_state(0, 100, 2)]) == []
+
+
+def test_state_changes_ignores_runs_regression() -> None:
+    """A runs drop is a misread or a highlights cut, not a wicket.
+
+    Real-footage finding (IND v PAK, 2026-12-07): the centre ROI
+    misread 120-2 as 7/3, which used to emit a phantom "Wicket! 7/3".
+    Runs never decrease in a continuous innings, so no event is
+    emitted and the detector resyncs on the new state.
+    """
+    assert sb.detect_state_changes([_state(0, 120, 2), _state(10, 7, 3)]) == []
+    assert sb.detect_state_changes([_state(0, 120, 2), _state(10, 114, 2)]) == []
+    # A genuine wicket (runs flat, wickets up) still fires.
+    events = sb.detect_state_changes([_state(0, 120, 2), _state(10, 120, 3)])
+    assert len(events) == 1 and events[0].event_type == "wicket"
+
+
+def test_state_changes_resyncs_after_regression() -> None:
+    """After a runs drop the detector tracks from the new baseline."""
+    events = sb.detect_state_changes([
+        _state(0, 120, 2), _state(10, 7, 3), _state(20, 7, 4),
+    ])
+    assert len(events) == 1
+    assert events[0].event_type == "wicket"
+    assert events[0].wickets_before == 3 and events[0].wickets_after == 4
+
+
+def test_state_changes_wickets_never_decrease() -> None:
+    """A wickets drop is a misread or a cut, not an event.
+
+    Real-footage finding (IND v PAK, 2026-12-07): full-strip states
+    such as 0/8 -> 84/1 (wickets 8 -> 1) produced phantom milestones.
+    """
+    assert sb.detect_state_changes([_state(0, 0, 8), _state(10, 84, 1)]) == []
+    assert sb.detect_state_changes([_state(0, 100, 3), _state(10, 106, 2)]) == []
+
+
+def test_state_changes_wicket_needs_one_wicket_and_few_runs() -> None:
+    """A wicket ball takes exactly one wicket and ~0 runs.
+
+    Real-footage finding: 7/1 -> 7/10 (+9 wickets in 5 s) and
+    0/0 -> 420/1 (+420 runs) both became phantom "Wicket!" events.
+    """
+    # +9 wickets across a 10 s gap: impossible (one ball per ~20 s).
+    assert sb.detect_state_changes([_state(0, 7, 1), _state(10, 7, 10)]) == []
+    # One wicket but +5 runs on the same ball: not a wicket ball.
+    assert sb.detect_state_changes([_state(0, 100, 2), _state(10, 105, 3)]) == []
+    # One wicket, no runs: a real wicket.
+    events = sb.detect_state_changes([_state(0, 100, 2), _state(10, 100, 3)])
+    assert len(events) == 1 and events[0].event_type == "wicket"
+
+
+def test_state_changes_runs_cap_scales_with_gap() -> None:
+    """At most ~7 runs per ball (~20 s) between samples.
+
+    Real-footage finding: 159/4 -> 9459/4 (+9300 runs) became a
+    phantom "Milestone: 9459 runs" event.
+    """
+    # +20 runs in 10 s cannot happen in live play.
+    assert sb.detect_state_changes([_state(0, 100, 2), _state(10, 120, 2)]) == []
+    # +6 in 10 s is one ball: a real boundary.
+    events = sb.detect_state_changes([_state(0, 100, 2), _state(10, 106, 2)])
+    assert len(events) == 1 and events[0].event_type == "boundary"
+    # Across a long unparsed gap more balls fit, so the cap scales.
+    events = sb.detect_state_changes([_state(0, 100, 2), _state(200, 114, 2)])
+    assert len(events) == 1 and events[0].event_type == "score_jump"
 
 
 def test_dependencies_unavailable_when_missing(monkeypatch) -> None:

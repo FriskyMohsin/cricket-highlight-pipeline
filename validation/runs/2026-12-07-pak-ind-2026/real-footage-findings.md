@@ -88,6 +88,46 @@ and frame_75pct keeps a crowd close-up plus the "TOURNAMENT SIXES"
 graphic. focus_x trade-off depends on where the broadcast puts its
 graphics — pick per broadcast, not per pipeline default.
 
+## Phantom-wicket fix (2026-12-07, after the audit)
+
+The 36 phantom wickets were fixed in `scoreboard_cv.py` with
+cricket-plausibility guards, then re-measured on the SAME fixture,
+same ROIs, same 245 frames at `sample_every_s=5.0`:
+
+1. **Parse level** — a "score" with wickets > 10 is rejected: an
+   innings has at most 10 wickets, so `0-14` / `0-31` are bowler
+   figures, not the team total.
+2. **Monotonic resync** — runs and wickets never decrease in a
+   continuous innings. A drop (e.g. 120-2 misread as 7/3, or 0/8 ->
+   84/1) resyncs silently instead of emitting an event.
+3. **Plausibility cap, gap-scaled** — one ball takes ~20 s and scores
+   at most 7 runs, with at most one wicket. Across a gap of `g`
+   seconds at most `ceil(g/20)` balls fit, so runs/wickets jumps above
+   that are misreads or cuts, not moments.
+4. **Wicket shape** — a wicket takes exactly one wicket per ball and
+   at most ~2 runs on that ball (typically 0).
+
+Measured before -> after:
+
+| ROI | states parsed | events | wickets |
+|---|---|---|---|
+| bottom strip full | 111 -> 58 | 57 -> 7 (4 boundary, 3 score_jump) | 36 -> **0** |
+| bottom strip center | 53 -> 51 | 35 -> 16 (8 boundary, 6 wicket, 2 score_jump) | -> **6** |
+
+The center strip's 6 remaining wickets all have plausible shapes
+(+1 wicket, 0-1 runs); the 548.5 s one lines up with the
+eye-verified real wicket at 536 s (WICKET graphic, Rinku 11 (4)).
+The full strip's 7 remaining events are all plausible boundaries /
+score jumps. Two wickets 40+ s apart in unparsed footage can still
+pass the gap-scaled cap — scoreboard events stay a noisy signal and
+the audio-only reel remains the reliable baseline. Tests: 157 pass
+(151 + 6 new guard tests).
+
+Note: tesseract was missing AGAIN at verification time (VM replaced
+again after the audit) — reinstalled 5.3.4 via apt before the
+re-measurement. Same pattern as the audit morning: if OCR reports
+"missing: tesseract binary on PATH", check `which tesseract` first.
+
 ## Tesseract note
 
 The audit run itself fell back to audio-only: the VM was replaced

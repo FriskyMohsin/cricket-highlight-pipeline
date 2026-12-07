@@ -22,6 +22,7 @@ and make sure the ``tesseract`` binary is on PATH.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import shutil
 from dataclasses import dataclass
@@ -148,6 +149,12 @@ def parse_score_text(text: str) -> tuple[int, int, float | None] | None:
         return None
     runs = int(match.group("runs"))
     wickets = int(match.group("wickets"))
+    if wickets > 10:
+        # An innings has at most 10 wickets. A "runs-wickets" pair with
+        # more than 10 wickets is bowler figures, not the team total
+        # (e.g. "NAWAZ 0-14" on a real broadcast strip parses as (0, 14)
+        # and used to become a phantom "Wicket! 0/14" event).
+        return None
     overs_match = OVERS_RE.search(text[match.end():])
     overs = None
     if overs_match is not None:
@@ -179,6 +186,34 @@ def detect_state_changes(
             continue
         runs_delta = state.runs - previous.runs
         wickets_delta = state.wickets - previous.wickets
+
+        if runs_delta < 0 or wickets_delta < 0:
+            # In a continuous innings runs and wickets never decrease.
+            # A drop means an OCR misread (e.g. a dropped leading
+            # digit: 120-2 read as 7/3) or a highlights cut to another
+            # passage of play. Either way no real event can be inferred
+            # across it, so resync on the new state without emitting.
+            previous = state
+            continue
+
+        # Plausibility cap, scaled by the gap between samples. In live
+        # play one ball takes ~20 s and scores at most 7 runs (6 + a
+        # no-ball/wide), with at most one wicket. A bigger jump across
+        # a short gap is a misread or a cut, not a moment.
+        gap_s = state.time_s - previous.time_s
+        balls = max(1, math.ceil(gap_s / 20.0))
+        if runs_delta > 7 * balls:
+            previous = state
+            continue
+        if wickets_delta > balls:
+            previous = state
+            continue
+        if wickets_delta > 0 and runs_delta > 2 * balls:
+            # A wicket falls on one ball: at most a couple of runs can
+            # be scored on that ball (typically 0). A wicket plus a big
+            # run jump is a misread state, not a wicket ball.
+            previous = state
+            continue
 
         event_type: str | None = None
         label = ""
