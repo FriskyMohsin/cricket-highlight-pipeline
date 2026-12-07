@@ -31,7 +31,10 @@ audio:
   # than synthetic tests, and weak boundaries are easy to miss.
   threshold_k: 1.2
   # Alternative: percentile threshold (0-100). When set, it overrides
-  # the mean+std rule. 90 keeps roughly the loudest 10% of windows.
+  # the mean+std rule. 90 keeps roughly the loudest 10% of windows —
+  # it only fits when loud moments are rare; with frequent cheers it
+  # cuts too much. Cliff edge: if the printed threshold hits 1.000
+  # and 0 peaks come back, lower the percentile.
   # percentile: 90
   percentile: null
   # Peaks closer than this merge into one event. Crowd noise after a
@@ -50,6 +53,11 @@ scoreboard:
   # fractions of frame width/height). Most broadcasts put the bug
   # bottom-left or top-left — check one frame and adjust.
   roi: [0.02, 0.02, 0.45, 0.15]
+  # How often a frame is OCR'd. 1.0s is fine for short clips, but OCR
+  # costs ~0.25s per frame on a small CPU — a 4-hour match at 1.0s
+  # samples ~14,400 frames (~1h of OCR). For long matches raise this
+  # to 5.0 (~12 min of OCR); the score changes slowly, so 5s sampling
+  # still catches every wicket/boundary.
   sample_every_s: 1.0
   ocr_lang: eng
   tesseract_cmd: tesseract
@@ -72,8 +80,12 @@ selection:
 reframe:
   # "16:9" for the standard compilation, "9:16" for vertical Shorts.
   # focus_x 0.5 = centre crop; 0.0 = left edge, 1.0 = right edge.
-  # For cricket, the pitch is usually central — 0.5 is right most
-  # of the time; move it only if the action sits off-centre.
+  # The pitch is usually central, so 0.5 is right most of the time —
+  # BUT a scoreboard bug anchored at the left edge is cropped OUT of
+  # the 9:16 output at 0.5 (only the tail "ov)" survived in the
+  # measured run). 0.2 keeps a left bug legible ("56/4 (32.1 ov)")
+  # at the cost of the right side of the action. Pick per match,
+  # not per clip — this setting is global.
   aspect: "16:9"
   focus_x: 0.5
 

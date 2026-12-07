@@ -47,7 +47,9 @@ there instead of as ffmpeg errors mid-extraction.
   sparse match cannot reach the target even with scoreboard events,
   lower `target_min_s` instead of forcing more peaks.
 - `scoreboard.sample_every_s` — the score changes slowly; 5s
-  sampling is plenty and 5x faster on slow CPUs.
+  sampling is plenty and 5x faster on slow CPUs. Measured OCR
+  cost: ~0.25s/frame, so a 4-hour match costs ~1h of OCR at 1s
+  sampling but ~12 min at 5s.
 
 ## 9:16 framing — read this before rendering vertical
 
@@ -83,6 +85,17 @@ warns once and continues audio-only — never a crash.
 > mirror worked in 25 s (`apt-get update` then picks it up
 > automatically once the lists exist). Tesseract 5.3.4 installed
 > cleanly after that.
+>
+> **Tesseract does NOT survive a VM replacement** — it is
+> installed via apt into `/usr/bin`, which is wiped when the
+> runtime replaces the VM (observed 2026-12-07: the binary and
+> the apt lists were both gone the next session). After a
+> replacement, re-run `apt-get update` + `apt-get install -y
+> tesseract-ocr` (the cell's own boot replay may restore it
+> first — it holds the apt lock while it runs, so wait for it
+> to finish rather than forcing the lock). The pipeline itself
+> is unaffected: without the binary it warns once and runs
+> audio-only.
 
 Whisper notes from the first controlled test (cached `base` model,
 4 CPUs): 20s of Roman Urdu voiceover transcribed in ~4.5s
