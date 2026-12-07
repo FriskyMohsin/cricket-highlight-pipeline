@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "source": "pak-vs-ind-2026-highlights.mp4",
+  "video_duration_s": 1223.874,
+  "audio": {
+    "window_s": 0.5,
+    "threshold": 0.8496,
+    "threshold_mode": "mean+std",
+    "n_windows": 2448,
+    "raw_peaks": 59,
+    "merged_events": 43,
+    "kept_events": 43,
+    "filtered_short": 0
+  },
+  "scoreboard": {
+    "enabled": true,
+    "available": false,
+    "reason": "missing: tesseract binary on PATH",
+    "events": 0
+  },
+  "selection": {
+    "events_total": 43,
+    "merged_clips": 22,
+    "selected_clips": 12,
+    "total_duration_s": 139.0,
+    "target_min_s": 120,
+    "target_max_s": 180,
+    "target_met": true,
+    "merge_ratio": 1.95,
+    "heavy_merging": false
+  },
+  "notes": [
+    "Scoreboard requested but unavailable (missing: tesseract binary on PATH) \u2014 running audio-only. Install the extras with: pip install -e \".[cv]\" + tesseract binary."
+  ]
+}

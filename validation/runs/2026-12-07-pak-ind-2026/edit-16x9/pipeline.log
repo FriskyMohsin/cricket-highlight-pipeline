@@ -1,0 +1,14 @@
+2026-12-07 09:43:42 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 178.5s-193.0s (16:9) -> clip_02.mp4
+2026-12-07 09:43:51 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 253.0s-263.5s (16:9) -> clip_03.mp4
+2026-12-07 09:44:00 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 269.0s-281.0s (16:9) -> clip_04.mp4
+2026-12-07 09:44:06 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 298.5s-309.0s (16:9) -> clip_05.mp4
+2026-12-07 09:44:17 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 372.0s-387.0s (16:9) -> clip_07.mp4
+2026-12-07 09:44:24 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 451.0s-461.5s (16:9) -> clip_08.mp4
+2026-12-07 09:44:33 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 700.0s-713.0s (16:9) -> clip_12.mp4
+2026-12-07 09:44:41 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 827.0s-837.5s (16:9) -> clip_14.mp4
+2026-12-07 09:44:49 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 847.0s-857.5s (16:9) -> clip_15.mp4
+2026-12-07 09:44:56 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 959.5s-970.5s (16:9) -> clip_17.mp4
+2026-12-07 09:45:02 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 1005.0s-1015.5s (16:9) -> clip_19.mp4
+2026-12-07 09:45:09 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted clip 1100.0s-1110.5s (16:9) -> clip_20.mp4
+2026-12-07 09:45:09 | INFO     | cricket_highlight_pipeline.editing.reframe_and_transform | Extracted 12 clips -> validation/runs/2026-12-07-pak-ind-2026/edit-16x9/clips
+2026-12-07 09:48:30 | INFO     | cricket_highlight_pipeline.rendering.compiler | Rendered final compilation -> validation/runs/2026-12-07-pak-ind-2026/edit-16x9/highlights_16x9.mp4

@@ -1,0 +1,140 @@
+{
+  "source": "pak-vs-ind-2026-highlights.mp4",
+  "video_duration_s": 1223.874,
+  "config": "/home/hatch/workspace/cricket-highlight-pipeline/examples/config.real_sample.yaml",
+  "base_summary": {
+    "version": 1,
+    "source": "pak-vs-ind-2026-highlights.mp4",
+    "video_duration_s": 1223.874,
+    "audio": {
+      "window_s": 0.5,
+      "threshold": 0.8496,
+      "threshold_mode": "mean+std",
+      "n_windows": 2448,
+      "raw_peaks": 59,
+      "merged_events": 43,
+      "kept_events": 43,
+      "filtered_short": 0
+    },
+    "scoreboard": {
+      "enabled": true,
+      "available": false,
+      "reason": "missing: tesseract binary on PATH",
+      "events": 0
+    },
+    "selection": {
+      "events_total": 43,
+      "merged_clips": 22,
+      "selected_clips": 12,
+      "total_duration_s": 139.0,
+      "target_min_s": 120,
+      "target_max_s": 180,
+      "target_met": true,
+      "merge_ratio": 1.95,
+      "heavy_merging": false
+    },
+    "notes": [
+      "Scoreboard requested but unavailable (missing: tesseract binary on PATH) \u2014 running audio-only. Install the extras with: pip install -e \".[cv]\" + tesseract binary."
+    ]
+  },
+  "scoreboard": {
+    "enabled": true,
+    "available": false,
+    "events": 0,
+    "note": "missing: tesseract binary on PATH"
+  },
+  "sweep": [
+    {
+      "threshold_k": 1.0,
+      "window_s": 0.5,
+      "raw_peaks": 108,
+      "merged_events": 61,
+      "kept_events": 61,
+      "events_total": 61,
+      "selected_clips": 11,
+      "total_duration_s": 164.0,
+      "target_met": true
+    },
+    {
+      "threshold_k": 1.2,
+      "window_s": 0.5,
+      "raw_peaks": 59,
+      "merged_events": 43,
+      "kept_events": 43,
+      "events_total": 43,
+      "selected_clips": 12,
+      "total_duration_s": 139.0,
+      "target_met": true
+    },
+    {
+      "threshold_k": 1.5,
+      "window_s": 0.5,
+      "raw_peaks": 24,
+      "merged_events": 19,
+      "kept_events": 19,
+      "events_total": 19,
+      "selected_clips": 11,
+      "total_duration_s": 161.5,
+      "target_met": true
+    },
+    {
+      "threshold_k": 1.8,
+      "window_s": 0.5,
+      "raw_peaks": 6,
+      "merged_events": 6,
+      "kept_events": 6,
+      "events_total": 6,
+      "selected_clips": 5,
+      "total_duration_s": 58.5,
+      "target_met": false
+    }
+  ],
+  "outputs": [
+    {
+      "path": "validation/runs/2026-12-07-pak-ind-2026/edit-16x9/highlights_16x9.mp4",
+      "width": 1280,
+      "height": 720,
+      "duration_s": 139.045,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "has_audio": true,
+      "loudness": {
+        "input_i": -16.29,
+        "input_tp": -4.47,
+        "input_lra": 3.7,
+        "input_thresh": -26.35,
+        "output_i": -24.11,
+        "output_tp": -12.34,
+        "output_lra": 3.2,
+        "output_thresh": -34.14,
+        "normalization_type": "dynamic",
+        "target_offset": 0.11
+      }
+    },
+    {
+      "path": "validation/runs/2026-12-07-pak-ind-2026/edit-9x16/highlights_9x16.mp4",
+      "width": 720,
+      "height": 1280,
+      "duration_s": 139.045,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "has_audio": true,
+      "loudness": {
+        "input_i": -16.29,
+        "input_tp": -4.47,
+        "input_lra": 3.7,
+        "input_thresh": -26.35,
+        "output_i": -24.11,
+        "output_tp": -12.34,
+        "output_lra": 3.2,
+        "output_thresh": -34.14,
+        "normalization_type": "dynamic",
+        "target_offset": 0.11
+      }
+    }
+  ],
+  "notes": [
+    "Stand-in note: see report header \u2014 only claim 'real footage' when the source video is an actual match recording.",
+    "Frame grabs in frames/<output>/ at 25% and 75% for a visual 9:16 framing check (scoreboard bug / action in frame)."
+  ]
+}

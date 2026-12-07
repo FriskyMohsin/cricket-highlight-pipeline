@@ -118,12 +118,16 @@ much, and at threshold 1.000 with 0 peaks you have hit its cliff
 
 ## The stand-in video
 
-No real match video exists in this environment, so runs use a
-synthetic broadcast-style 120 s video built by
+No real match video existed in this environment until 2026-12-07, so
+early runs use a synthetic broadcast-style 120 s video built by
 `scripts/make_standin_match.py` (`--out /tmp/chp-bench/match.mp4`;
 `/tmp` is wiped between sessions, so regenerate it before a run).
 It carries a drawn scoreboard bug (256/4 → 262/4 at 60 s) and
 scripted crowd cheers, so expected results are known in advance.
+Real footage arrived 2026-12-07 (IND v PAK T20 World Cup 2026
+highlights, 20:24) — see `runs/2026-12-07-pak-ind-2026/` and its
+`real-footage-findings.md`. Stand-in results are baselines only;
+never present them as real-footage findings.
 
 ## Runs
 
@@ -138,5 +142,14 @@ scripted crowd cheers, so expected results are known in advance.
   120/120 with the same `SIX! 262/4` event. This run also found
   and fixed a real bug: relative `--out-dir` broke `render`
   (concat list held relative clip paths — now written absolute).
-  Real-match results belong in a new dated directory, with the
-  same report shape, so runs stay comparable.
+- `runs/2026-12-07-pak-ind-2026/` — **first real-footage run**
+  (IND v PAK, T20 World Cup 2026 highlights, 20:24). Audio-only
+  audit (`--sweep --scoreboard`, tesseract missing at run time):
+  sweep NOT flat (k 1.0/1.2/1.5/1.8 -> 164/139/161.5/58.5 s),
+  base k=1.2 -> 12 clips, 139.0 s, target met. Full findings in
+  `real-footage-findings.md`: intro-sting false positives, default
+  ROI parses 0% (score is a bottom strip, not a top-left bug),
+  bottom strip full parses 45% but bowler figures ("0-14") create
+  phantom wickets, center strip parses 22% cleaner. Real-match
+  results belong in a new dated directory, with the same report
+  shape, so runs stay comparable.

@@ -52,6 +52,13 @@ scoreboard:
   # Relative ROI of the scoreboard (left, top, right, bottom as
   # fractions of frame width/height). Most broadcasts put the bug
   # bottom-left or top-left — check one frame and adjust.
+  # Measured 2026-12-07 on IND v PAK T20 WC 2026 highlights (score
+  # is a full-width BOTTOM strip, no top-left bug): the default ROI
+  # parsed 0/245 frames; bottom strip full [0.0, 0.82, 1.0, 1.0]
+  # parsed 45% but bowler figures ("0-14") became phantom wickets;
+  # bottom strip center [0.30, 0.82, 0.72, 1.0] parsed 22% and was
+  # cleaner. The team total still needs disambiguation from bowler/
+  # batsman figures before scoreboard events are trustworthy.
   roi: [0.02, 0.02, 0.45, 0.15]
   # How often a frame is OCR'd. 1.0s is fine for short clips, but OCR
   # costs ~0.25s per frame on a small CPU — a 4-hour match at 1.0s

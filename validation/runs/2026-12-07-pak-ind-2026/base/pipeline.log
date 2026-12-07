@@ -1,0 +1,11 @@
+2026-12-07 09:43:00 | INFO     | cricket_highlight_pipeline.ingestion | Ingested pak-vs-ind-2026-highlights.mp4: 1280x578 @ 30.00 fps, 1223.9s, codec=av1
+2026-12-07 09:43:05 | INFO     | cricket_highlight_pipeline.ingestion | Extracted mono 16000 Hz audio -> validation/runs/2026-12-07-pak-ind-2026/base/audio.wav
+2026-12-07 09:43:05 | INFO     | cricket_highlight_pipeline.ingestion | Wrote run metadata -> validation/runs/2026-12-07-pak-ind-2026/base/metadata.json
+2026-12-07 09:43:08 | INFO     | cricket_highlight_pipeline.detectors.audio_peaks | Audio peak threshold: 0.850 (mean=0.670, std=0.149, windows=2448)
+2026-12-07 09:43:08 | INFO     | cricket_highlight_pipeline.detectors.audio_peaks | Audio detection: 59 raw peaks -> 43 merged -> 43 kept (threshold=0.850, min_peak_s=0.50)
+2026-12-07 09:43:08 | WARNING  | cricket_highlight_pipeline.detectors.scoreboard_cv | Scoreboard detection disabled — missing: tesseract binary on PATH. Falling back to audio-only detection.
+2026-12-07 09:43:08 | INFO     | cricket_highlight_pipeline.cli | Wrote 43 events -> validation/runs/2026-12-07-pak-ind-2026/base/events.json
+2026-12-07 09:43:08 | INFO     | cricket_highlight_pipeline.selection.highlight_ranker | Selected 12 clips totalling 139.0s (target 120-180s)
+2026-12-07 09:43:08 | INFO     | cricket_highlight_pipeline.selection.highlight_ranker | Timeline: 43 events -> 22 merged clips -> 12 selected (139.0s of 150s target)
+2026-12-07 09:43:08 | INFO     | cricket_highlight_pipeline.selection.highlight_ranker | Wrote timeline (12 clips) -> validation/runs/2026-12-07-pak-ind-2026/base/timeline.json
+2026-12-07 09:43:08 | INFO     | cricket_highlight_pipeline.diagnostics | Wrote run summary -> validation/runs/2026-12-07-pak-ind-2026/base/summary.json
