@@ -324,15 +324,17 @@ python -c "from faster_whisper import WhisperModel; print('faster-whisper ok')"
   transcription crashes (`TypeError: ... 'metadata_errors'`).
 * **Fallbacks (checked live 2026-12-07 in this environment):**
   `opencv-python-headless` 5.1.0, `pytesseract` and
-  `faster-whisper` 1.2.1 are installed; the **`tesseract` binary is
-  still missing** (apt lists empty, `apt-get update` stalls — see
-  `validation/README.md`). With `scoreboard.enabled: true` the
-  detector warns once (`missing: tesseract binary on PATH`) and
-  falls back to audio-only without crashing (exit 0, same 3 audio
-  events). The ROI crop itself was verified visually on real
-  frames — clean white-on-black scoreboard text, exactly what
-  Tesseract wants — and `parse_score_text` reads the drawn
-  `256/4 (32.1 ov)` / `262/4 (33.4 ov)` strings live.
+  `faster-whisper` 1.2.1 are installed, and **`tesseract` 5.3.4 is
+  now installed too** (azure apt mirror — the default mirror
+  stalled twice). First live OCR run on the stand-in bug: **120/120
+  frames parsed (100%)**, one boundary event (`SIX! 262/4`) from
+  the scripted +6 score jump, ~0.25 s/frame. Before the binary
+  existed, `scoreboard.enabled: true` warned once (`missing:
+  tesseract binary on PATH`) and fell back to audio-only without
+  crashing (exit 0, same 3 audio events) — that fallback path is
+  still the behaviour when the binary is absent. The ROI crop
+  itself was verified visually on real frames — clean
+  white-on-black scoreboard text, exactly what Tesseract wants.
 
 **Vertical (9:16) framing:** `reframe.focus_x` (0.0 left → 1.0 right,
 0.5 centre) places the crop window; the pitch is usually central, so

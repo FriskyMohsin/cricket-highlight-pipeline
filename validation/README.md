@@ -56,10 +56,12 @@ A scoreboard bug anchored at the left edge of a 16:9 broadcast
 frame is **cropped out** of the 9:16 output at `focus_x=0.5` —
 in the first controlled run only the tail `ov)` of the bug
 survived the crop, while the 16:9 output showed the full bug.
-If the bug must stay visible in vertical, move `focus_x` toward
-it (e.g. `0.2` for a left bug) and accept losing the opposite
-side of the action. Scoreboard *detection* is unaffected — OCR
-runs on the source frame, not the crop.
+The comparison run (`runs/2026-12-07-ocr-focusx/`, frames
+`frame_fx0.5.jpg` / `frame_fx0.2.jpg`) shows the trade-off
+directly: at `focus_x=0.2` the bug reads `56/4 (32.1 ov)` fully
+legible, but the right side of the action is lost. Pick per match,
+not per clip — the config is global. Scoreboard *detection* is
+unaffected — OCR runs on the source frame, not the crop.
 
 ## Optional extras — install & verify
 
@@ -76,6 +78,12 @@ Verify with: `python -c "import cv2, pytesseract"`,
 `--set scoreboard.enabled=true`. Without the binary the pipeline
 warns once and continues audio-only — never a crash.
 
+> **Install note (2026-12-07, this VM):** the default apt mirror
+> stalled `apt-get update` twice (5+ min, zero output); the azure
+> mirror worked in 25 s (`apt-get update` then picks it up
+> automatically once the lists exist). Tesseract 5.3.4 installed
+> cleanly after that.
+
 Whisper notes from the first controlled test (cached `base` model,
 4 CPUs): 20s of Roman Urdu voiceover transcribed in ~4.5s
 (~4.4x realtime), language detected `ur` (prob 1.0), accurate
@@ -84,10 +92,33 @@ as Roman Urdu, that is a transliteration step the pipeline does
 not do yet. Tone-only audio (no speech) produces zero segments
 and captions are skipped cleanly with a warning, no empty SRT.
 
+OCR notes from the first live run (2026-12-07, stand-in bug):
+120/120 frames parsed (100%), one boundary event (`SIX! 262/4`)
+from the scripted +6 jump, ~0.25 s/frame on this VM — raise
+`sample_every_s` on long matches. Percentile mode is a different
+beast from mean+std: `audio.percentile=90` put the threshold at
+1.000 (normalised), keeping only the loudest slivers (6 raw → 2
+kept, 34.5 s vs 3 → 3, 51.0 s). It only fits when loud moments
+are rare (<10% of the match); with frequent cheers it cuts too
+much, and at threshold 1.000 with 0 peaks you have hit its cliff
+— lower the percentile.
+
+## The stand-in video
+
+No real match video exists in this environment, so runs use a
+synthetic broadcast-style 120 s video built by
+`scripts/make_standin_match.py` (`--out /tmp/chp-bench/match.mp4`;
+`/tmp` is wiped between sessions, so regenerate it before a run).
+It carries a drawn scoreboard bug (256/4 → 262/4 at 60 s) and
+scripted crowd cheers, so expected results are known in advance.
+
 ## Runs
 
 - `runs/2026-12-07-broadcast-standin/` — first controlled run on
-  a synthetic broadcast-style 120s video (drawn scoreboard bug,
-  scripted crowd bursts). Baseline only: **not** real footage.
+  the stand-in (audio-only; tesseract not installed yet).
+  Baseline only: **not** real footage.
+- `runs/2026-12-07-ocr-focusx/` — same stand-in with
+  `--scoreboard` (first live OCR: 120/120 parsed, 1 boundary
+  event) plus the `focus_x` 0.5 vs 0.2 frame comparison.
   Real-match results belong in a new dated directory, with the
   same report shape, so runs stay comparable.

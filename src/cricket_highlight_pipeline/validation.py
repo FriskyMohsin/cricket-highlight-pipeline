@@ -16,11 +16,38 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 
 from .utils.media_utils import MediaError, run_command
 
 logger = logging.getLogger(__name__)
+
+
+def parse_scoreboard_log(text: str) -> dict:
+    """Parse the OCR sample/parse counts out of a ``pipeline.log``.
+
+    The scoreboard detector logs ``"Scoreboard detection: N frames
+    sampled, M score states parsed"`` once per detect run. Returns
+    ``{"sampled": N, "parsed": M, "parse_rate": M/N}`` or ``{}``
+    when the line is absent (scoreboard disabled, or an older log).
+
+    Args:
+        text: Log file contents.
+    """
+    match = re.search(
+        r"Scoreboard detection: (\d+) frames sampled, "
+        r"(\d+) score states parsed",
+        text,
+    )
+    if not match:
+        return {}
+    sampled, parsed = int(match.group(1)), int(match.group(2))
+    return {
+        "sampled": sampled,
+        "parsed": parsed,
+        "parse_rate": round(parsed / sampled, 3) if sampled else 0.0,
+    }
 
 
 # ------------------------------------------------------------------ loudnorm

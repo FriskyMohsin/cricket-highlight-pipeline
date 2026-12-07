@@ -244,6 +244,13 @@ def test_cli_detect_scoreboard_fallback(tmp_path, monkeypatch) -> None:
             open(target, "wb").write(b"fake")
         return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
 
+    # The fallback must not depend on the real environment: tesseract
+    # may or may not be installed on the machine running the suite,
+    # so force the stack to report itself unavailable here.
+    monkeypatch.setattr(
+        "cricket_highlight_pipeline.cli.dependencies_available",
+        lambda: (False, "missing: tesseract binary on PATH"),
+    )
     fake_bin = ("/usr/bin/ffmpeg", "/usr/bin/ffprobe")
     for target in (
         "cricket_highlight_pipeline.cli.check_ffmpeg",

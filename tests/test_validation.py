@@ -139,6 +139,31 @@ def test_audit_outputs_keeps_going_on_probe_failure(monkeypatch) -> None:
     assert rows[1]["loudness"]["input_i"] == pytest.approx(-16.83)
 
 
+def test_parse_scoreboard_log() -> None:
+    """The OCR sample/parse line is read out of a pipeline log."""
+    text = (
+        "2026-12-07 07:08:22 | INFO | ... | Scoreboard detection: "
+        "120 frames sampled, 118 score states parsed\n"
+        "2026-12-07 07:08:22 | INFO | ... | something else\n"
+    )
+    assert validation.parse_scoreboard_log(text) == {
+        "sampled": 120,
+        "parsed": 118,
+        "parse_rate": 0.983,
+    }
+
+
+def test_parse_scoreboard_log_absent_or_empty() -> None:
+    """No scoreboard line (or zero parses) never crashes the audit."""
+    assert validation.parse_scoreboard_log("no scoreboard here") == {}
+    assert validation.parse_scoreboard_log(
+        "Scoreboard detection: 120 frames sampled, 0 score states parsed"
+    ) == {"sampled": 120, "parsed": 0, "parse_rate": 0.0}
+    assert validation.parse_scoreboard_log(
+        "Scoreboard detection: 0 frames sampled, 0 score states parsed"
+    ) == {"sampled": 0, "parsed": 0, "parse_rate": 0.0}
+
+
 def test_build_sweep_table_marks_target() -> None:
     """Sweep rows render as a Markdown table with OK/below verdicts."""
     table = validation.build_sweep_table(

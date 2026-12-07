@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,6 +33,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from cricket_highlight_pipeline.validation import (  # noqa: E402
     audit_outputs,
+    parse_scoreboard_log,
     write_audit_report,
 )
 
@@ -73,19 +73,9 @@ def _scoreboard_parse_rate(out_dir: Path) -> dict:
     log = out_dir / "pipeline.log"
     if not log.exists():
         return {}
-    text = log.read_text(encoding="utf-8", errors="ignore")
-    match = re.search(
-        r"Scoreboard detection: (\d+) frames sampled, (\d+) score states parsed",
-        text,
+    return parse_scoreboard_log(
+        log.read_text(encoding="utf-8", errors="ignore")
     )
-    if not match:
-        return {}
-    sampled, parsed = int(match.group(1)), int(match.group(2))
-    return {
-        "sampled": sampled,
-        "parsed": parsed,
-        "parse_rate": round(parsed / sampled, 3) if sampled else 0.0,
-    }
 
 
 def _grab_frames(video: Path, duration_s: float, dest: Path) -> list[Path]:
